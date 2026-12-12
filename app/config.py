@@ -14,6 +14,8 @@ class Settings(BaseSettings):
     # 파도눈(RipEye) 시연 API
     ripeye_admin_token: str | None = None
     ripeye_bundle_path: str | None = None
+    # 웹 빌드 폴더(명세 §8). 없으면 정적 서빙만 건너뛴다.
+    ripeye_web_dir: str = "ripeye/web/dist"
 
 
 @lru_cache
