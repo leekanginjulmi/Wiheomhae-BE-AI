@@ -7,6 +7,10 @@ services:
       - path: .env
         required: false
     environment:
+      # .env 없이 셸 환경변수만으로도 전달되도록 명시. 미설정이면 빈 값(=미설정과 동일)이거나 기본값
+      RIPEYE_ADMIN_TOKEN: ${RIPEYE_ADMIN_TOKEN:-}
+      RIPEYE_RESPONDER_TOKEN: ${RIPEYE_RESPONDER_TOKEN:-}
+      RIPEYE_ESCALATION_SECONDS: ${RIPEYE_ESCALATION_SECONDS:-20}
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-wiheomhae}:${POSTGRES_PASSWORD:-wiheomhae}@db:5432/${POSTGRES_DB:-wiheomhae}
 
   db:

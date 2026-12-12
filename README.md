@@ -80,3 +80,4 @@ uv run python -m app.ripeye.load_poll --target snapshot --token $RIPEYE_ADMIN_TO
 ```
 - `--flow admin`: 스냅샷 → 요청 생성·호출 → 담당자 인박스 → 단계 2 도달(시각 기록) → 확인·해제 → 담당자 통제 게시·해제, 15단계 PASS/FAIL
 - `--target snapshot`: 관리자 스냅샷을 N대가 1초 간격으로 폴링하며 게시 반영 시간을 잰다. 기본 대상은 기존 공개 구역 조회
+- Docker Compose: `RIPEYE_ADMIN_TOKEN`, `RIPEYE_RESPONDER_TOKEN`, `RIPEYE_ESCALATION_SECONDS`(기본 20)는 `.env` 없이 셸 환경변수만으로도 컨테이너에 전달된다. 파일 경로 설정(`RIPEYE_BUNDLE_PATH`, `RIPEYE_ROSTER_PATH`)은 파일 마운트가 필요해 `.env`와 볼륨으로 지정한다
