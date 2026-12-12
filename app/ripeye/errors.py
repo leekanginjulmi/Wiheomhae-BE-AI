@@ -34,9 +34,19 @@ def register_error_handlers(app: FastAPI) -> None:
         detail = "; ".join(
             f"{'.'.join(str(p) for p in e['loc'])}: {e['msg']}" for e in exc.errors()
         )
-        return JSONResponse(status_code=422, content=_body("VALIDATION_ERROR", detail))
+        return JSONResponse(
+            status_code=422,
+            content=_body("VALIDATION_ERROR", detail),
+            headers={"Cache-Control": "no-store"},
+        )
 
     @app.exception_handler(StarletteHTTPException)
     async def _http(_: Request, exc: StarletteHTTPException) -> JSONResponse:
         code = {404: "NOT_FOUND", 405: "METHOD_NOT_ALLOWED"}.get(exc.status_code, "HTTP_ERROR")
-        return JSONResponse(status_code=exc.status_code, content=_body(code, str(exc.detail)))
+        # 405의 Allow 같은 원래 헤더를 보존하고 no-store를 덧붙인다.
+        headers = {**(exc.headers or {}), "Cache-Control": "no-store"}
+        return JSONResponse(
+            status_code=exc.status_code,
+            content=_body(code, str(exc.detail)),
+            headers=headers,
+        )

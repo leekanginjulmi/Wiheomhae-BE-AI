@@ -71,8 +71,8 @@ class PeopleGroup(BaseModel):
 class Scene(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    sceneId: str
-    cameraId: str
+    sceneId: str = Field(min_length=1)
+    cameraId: str = Field(min_length=1)
     zoneId: ZoneId
     capturedAt: str | None = None
     mediaPath: str | None = None

@@ -150,3 +150,39 @@ def test_invalid_bundle_falls_back_to_fixture(monkeypatch, tmp_path):
         res = c.post("/demo/api/admin/scene", json={"sceneId": "S01"}, headers=AUTH)
         assert res.status_code == 200
     get_settings.cache_clear()
+
+
+@pytest.mark.parametrize("version", [True, 0.0, "0", None, 1.5])
+def test_expected_version_must_be_integer(client, version):
+    res = closure(client, "A", "PUBLISH", version)
+    assert res.status_code == 422
+    # 상태는 바뀌지 않는다
+    assert client.get("/demo/api/public/zones/A").json()["closure"]["version"] == 0
+
+
+def test_error_responses_are_not_cached(client):
+    assert (
+        client.post("/demo/api/admin/zones/A/closure", json={}, headers=AUTH).headers[
+            "cache-control"
+        ]
+        == "no-store"
+    )  # 422
+    res = client.post("/demo/api/public/zones/A")  # 405
+    assert res.headers["cache-control"] == "no-store"
+    assert "GET" in res.headers["allow"]
+    assert client.get("/demo/api/public/zones/Z").headers["cache-control"] == "no-store"  # 404
+
+
+def test_head_is_supported(client):
+    assert client.head("/demo/health").status_code == 200
+    res = client.head("/demo/api/public/zones/A")
+    assert res.status_code == 200 and res.headers["cache-control"] == "no-store"
+
+
+def test_concurrent_publish_has_single_winner(client):
+    from concurrent.futures import ThreadPoolExecutor
+
+    with ThreadPoolExecutor(max_workers=16) as pool:
+        codes = list(pool.map(lambda _: closure(client, "B", "PUBLISH", 0).status_code, range(64)))
+    assert codes.count(200) == 1 and codes.count(409) == 63
+    assert client.get("/demo/api/public/zones/B").json()["closure"]["version"] == 1

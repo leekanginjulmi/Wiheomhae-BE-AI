@@ -5,7 +5,7 @@ from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Header, Request, Response
 from fastapi.responses import FileResponse
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr
 
 from app.config import get_settings
 from app.ripeye.errors import ApiError
@@ -49,22 +49,23 @@ router = APIRouter(prefix="/demo")
 class SceneSelect(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    sceneId: str = Field(min_length=1)
+    sceneId: StrictStr = Field(min_length=1)
 
 
 class ClosureRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     action: Literal["PUBLISH", "LIFT"]
-    expectedVersion: int = Field(ge=0)
+    # bool/float/문자열 변환을 막아 true·0.0·"0"이 정수로 통과하지 않게 한다.
+    expectedVersion: StrictInt = Field(ge=0)
 
 
-@router.get("/health")
+@router.api_route("/health", methods=["GET", "HEAD"])
 def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
-@router.get("/api/public/zones/{zone_id}")
+@router.api_route("/api/public/zones/{zone_id}", methods=["GET", "HEAD"])
 def public_zone(
     zone: Annotated[str, Depends(get_zone)], state: State, response: Response
 ) -> dict[str, Any]:
