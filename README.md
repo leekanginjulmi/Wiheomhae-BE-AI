@@ -44,3 +44,12 @@ AI 담당이 넘긴 번들은 서버를 띄우기 전에 먼저 검사한다. �
 ```bash
 uv run python -m app.ripeye.check_bundle path/to/bundle.v1.json
 ```
+
+### 번들 조립
+AI 결과(`manifest.v1.json`, `rip-results.v1.json`, `people-results.v1.json`)를 서버가 읽는 번들로 합친다. 서버와 같은 검사를 통과해야 저장된다.
+```bash
+uv run python -m app.ripeye.build_bundle --manifest manifest.v1.json \
+  --rip rip-results.v1.json --people people-results.v1.json --out out/ [--zone-map S01=A,S02=B]
+```
+- 기본은 `split=DEMO` 프레임만 사용(`--all-splits`로 전체), `sceneId`·`cameraId`가 같은 결과끼리 결합
+- 결과가 없는 프레임은 `UNASSESSABLE`로 조립. `assessment`는 명세 §4 규칙으로 계산
