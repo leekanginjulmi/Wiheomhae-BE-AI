@@ -371,7 +371,14 @@ def responder_closure(
     state: State,
     response: Response,
 ) -> dict[str, Any]:
-    """담당자가 통제를 게시·해제한다. 규칙은 관리자 API와 같고 기록에 담당자 id를 남긴다."""
+    """담당자가 통제를 게시·해제한다. 규칙은 관리자 API와 같고 기록에 담당자 id를 남긴다.
+
+    근무 중이면서 그 구역의 호출 대상(구역 근무자, 인접 조장, 통제소)인 담당자만 할 수 있다.
+    """
+    eligible = {r.id for _, r in state.roster.plan(zone)} if state.roster else set()
+    if responder not in eligible:
+        log.warning("403 closure zone=%s by %s: not on duty or not in zone plan", zone, responder)
+        raise ApiError(403, "FORBIDDEN", "not an on-duty responder for this zone")
     try:
         result = state.apply_closure(zone, body.action, body.expectedVersion)
     except ApiError as e:

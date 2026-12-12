@@ -212,3 +212,42 @@ def test_roster_loader_edge_cases(tmp_path):
 def test_roster_has_no_personal_data():
     text = FIXTURE_ROSTER.read_text(encoding="utf-8")
     assert "@" not in text and "010" not in text and "token" not in text
+
+
+def _close(c, zone, who, version=0):
+    return c.post(
+        f"/demo/api/responder/zones/{zone}/closure",
+        json={"action": "PUBLISH", "expectedVersion": version},
+        headers=rh(who),
+    )
+
+
+@pytest.mark.parametrize("who", ["Z05-L", "Z05-M1", "Z04-L", "Z06-L", "CC-1"])
+def test_closure_allowed_for_zone_plan_members(client, who):
+    assert _close(client, "5", who).status_code == 200
+
+
+@pytest.mark.parametrize("who", ["Z09-L", "Z04-M1", "Z06-M2", "Z01-M2"])
+def test_closure_forbidden_outside_zone_plan(client, who):
+    r = _close(client, "5", who)
+    assert r.status_code == 403 and r.json()["error"] == "FORBIDDEN"
+    # 거절된 뒤 구역 상태·version은 그대로
+    state = client.get("/demo/api/public/zones/5").json()["closure"]
+    assert state["status"] == "UNCONFIRMED" and state["version"] == 0
+
+
+def test_closure_forbidden_when_off_duty_then_allowed_after_return(client):
+    duty = "/demo/api/admin/responders/Z05-L/duty"
+    assert client.post(duty, json={"onDuty": False}, headers=ADMIN).status_code == 200
+    assert _close(client, "5", "Z05-L").status_code == 403
+    assert client.post(duty, json={"onDuty": True}, headers=ADMIN).status_code == 200
+    assert _close(client, "5", "Z05-L").status_code == 200
+
+
+def test_closure_validation_error_precedes_scope_check(client):
+    r = client.post(
+        "/demo/api/responder/zones/5/closure",
+        json={"action": "PUBLISH"},
+        headers=rh("Z09-L"),
+    )
+    assert r.status_code == 422
