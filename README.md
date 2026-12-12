@@ -69,3 +69,4 @@ uv run python -m app.ripeye.load_poll --base-url http://127.0.0.1:8001 --token $
 - 담당자(Bearer `RIPEYE_RESPONDER_TOKEN` + `X-Responder-Id`): `GET /responder/inbox`, `POST /responder/requests/{id}/ack`·`/release`, `POST /responder/zones/{id}/closure`
 - 호출 후 `RIPEYE_ESCALATION_SECONDS`(기본 20)마다 구역 담당 → 인접 구역 조장 → 통제소로 넘어가며 각 단계를 요청 `events`에 기록한다
 - 명단은 `fixtures/roster.v1.json`(`RIPEYE_ROSTER_PATH`로 교체). 근거와 합의 필요 항목은 `docs/be-review-admin-pivot.md`
+- 담당자 근무 상태: `GET /demo/api/admin/responders`(전체 목록·구역별 근무 인원, 토큰 값 제외), `POST /admin/responders/{id}/duty`(`{"onDuty": true|false}`). 변경은 이후 호출부터 반영되고 이미 호출된 요청의 수신자는 바뀌지 않는다. 재시작하면 명단 파일 값으로 돌아간다

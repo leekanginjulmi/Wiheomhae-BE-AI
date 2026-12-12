@@ -5,7 +5,7 @@ from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Header, Request, Response
 from fastapi.responses import FileResponse
-from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr
 
 from app.config import get_settings
 from app.ripeye import admin_view
@@ -185,6 +185,35 @@ def dispatch_request(
         raise
     log.info("request %s dispatched", request_id)
     return result
+
+
+class DutyBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    onDuty: StrictBool
+
+
+@router.get("/api/admin/responders", dependencies=[Admin])
+def list_responders(state: State, response: Response) -> dict[str, Any]:
+    response.headers["Cache-Control"] = "no-store"
+    if state.roster is None:
+        return {"responders": [], "dutyByZone": {}, "controlCenter": {"onDuty": 0, "total": 0}}
+    return state.roster.overview()
+
+
+@router.post("/api/admin/responders/{responder_id}/duty", dependencies=[Admin])
+def set_duty(responder_id: str, body: DutyBody, state: State, response: Response) -> dict[str, Any]:
+    """변경은 이후 호출부터 반영되고, 이미 호출된 요청의 수신자는 바꾸지 않는다."""
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        if state.roster is None:
+            raise KeyError(responder_id)
+        responder, changed = state.roster.set_duty(responder_id, body.onDuty)
+    except KeyError:
+        raise ApiError(404, "RESPONDER_NOT_FOUND", f"unknown responder: {responder_id}") from None
+    if changed:
+        log.info("duty %s: %s -> %s", responder_id, not body.onDuty, body.onDuty)
+    return responder.model_dump(exclude={"token"})
 
 
 @router.get("/api/admin/media/{filename}", dependencies=[Admin])
