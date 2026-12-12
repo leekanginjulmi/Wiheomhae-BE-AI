@@ -95,3 +95,8 @@ uv run python -m app.ripeye.load_poll --target snapshot --token $RIPEYE_ADMIN_TO
 
 - 지도 좌표: `RIPEYE_CALIBRATION_PATH`에 구역별 영상 기준점 4곳·지도 기준점 4곳 보정 파일(예시 `fixtures/calibration.example.json`)을 주면 `GET /demo/api/admin/zones/{id}`에 `mapView`(사람 발 위치, 이안류 네 모서리)가 붙고 `GET /admin/calibration`으로 보정된 구역을 본다. 파일이 없으면 변환 없이 기존 응답 그대로다. 방식·한계·합의할 질문은 `docs/map-coordinate-proposal.md`
 - 요청 종료 구분: 응답의 `releaseKind`가 `field_completed`(담당자 해제)인지 `admin_override`(관리자 강제 종료)인지, `releasedBy`·`releaseReason`·`releasedAt`으로 누가·왜·언제 종료했는지 알 수 있다. 강제 종료 `POST /admin/requests/{id}/release`는 `reason`이 필수다. FE 질문에 대한 회신은 `docs/fe-review-reply.md`
+
+### 담당자 로그인(JWT)
+- `POST /demo/api/responder/login` `{"responderId","pin"}` → `{"accessToken","expiresAt","responder"}`. 이후 `Authorization: Bearer <JWT>`만 보낸다. 담당자는 토큰의 `sub`로 확정되므로 `X-Responder-Id`는 무시된다
+- 환경 변수: `RIPEYE_JWT_SECRET`(32자 이상, 없으면 로그인 503), `RIPEYE_JWT_TTL_SECONDS`(기본 43200), `RIPEYE_DEFAULT_PIN`(명단에 `pin`이 없는 담당자용, 시연 전용), `RIPEYE_LEGACY_RESPONDER_AUTH`(기본 true: 공용 토큰 + `X-Responder-Id` 병행, 전환 후 false)
+- 실패는 원인을 구분하지 않고 401, 같은 담당자가 5회 연속 실패하면 60초간 429(`Retry-After`). 명단의 `pin`은 평문이므로 저장소에 올리지 않는다

@@ -11,6 +11,7 @@ from app.api import health
 from app.config import get_settings
 from app.ripeye import router as ripeye_router
 from app.ripeye import web as ripeye_web
+from app.ripeye.auth import LoginGuard
 from app.ripeye.bundle import load_bundle
 from app.ripeye.errors import register_error_handlers
 from app.ripeye.geo import load_calibration
@@ -39,6 +40,12 @@ async def lifespan(app: FastAPI):
         log.error("RIPEYE_ADMIN_TOKEN is not set: all admin endpoints will return 401")
     if not settings.ripeye_responder_token:
         log.error("RIPEYE_RESPONDER_TOKEN is not set: responder endpoints will return 401")
+    if not settings.ripeye_jwt_secret:
+        log.warning("RIPEYE_JWT_SECRET is not set: POST /demo/api/responder/login returns 503")
+    elif len(settings.ripeye_jwt_secret) < 32:
+        log.warning("RIPEYE_JWT_SECRET is shorter than 32 characters")
+    if not settings.ripeye_legacy_responder_auth:
+        log.info("legacy responder auth (shared token + X-Responder-Id) is disabled")
     workers = os.environ.get("WEB_CONCURRENCY", "1")
     if workers != "1":
         log.warning(
@@ -51,6 +58,7 @@ async def lifespan(app: FastAPI):
         escalation_seconds=settings.ripeye_escalation_seconds,
         calibration=load_calibration(settings.ripeye_calibration_path),
     )
+    app.state.login_guard = LoginGuard()
     web_dir = Path(settings.ripeye_web_dir).resolve()
     if web_dir.is_dir():
         app.state.web_dir = web_dir
