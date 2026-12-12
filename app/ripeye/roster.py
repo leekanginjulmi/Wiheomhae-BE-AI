@@ -6,7 +6,8 @@
 
 import json
 import logging
-from dataclasses import dataclass
+import threading
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
 
@@ -43,21 +44,46 @@ class RosterFile(BaseModel):
 @dataclass(frozen=True)
 class Roster:
     responders: dict[str, Responder]
+    # 근무 상태는 시연 중 바뀔 수 있어 읽기·쓰기를 같은 락으로 보호한다.
+    _lock: threading.Lock = field(default_factory=threading.Lock, compare=False, repr=False)
 
     def plan(self, zone_id: str) -> list[tuple[int, Responder]]:
         """(단계, 담당자) 목록. 1=구역 근무자, 2=인접 구역(±1) 조장, 3=통제소."""
         out: list[tuple[int, Responder]] = []
         neighbors = self.neighbors(zone_id)
-        for r in self.responders.values():
-            if not r.onDuty:
-                continue
-            if r.role != "통제소" and r.zoneId == zone_id:
-                out.append((1, r))
-            elif r.role == "조장" and r.zoneId in neighbors:
-                out.append((2, r))
-            elif r.role == "통제소":
-                out.append((3, r))
+        with self._lock:
+            for r in self.responders.values():
+                if not r.onDuty:
+                    continue
+                if r.role != "통제소" and r.zoneId == zone_id:
+                    out.append((1, r))
+                elif r.role == "조장" and r.zoneId in neighbors:
+                    out.append((2, r))
+                elif r.role == "통제소":
+                    out.append((3, r))
         return sorted(out, key=lambda x: (x[0], x[1].id))
+
+    def set_duty(self, responder_id: str, on_duty: bool) -> tuple[Responder, bool]:
+        """(담당자, 값이 바뀌었는지). 없는 id는 KeyError."""
+        with self._lock:
+            r = self.responders[responder_id]
+            changed = r.onDuty != on_duty
+            r.onDuty = on_duty
+            return r.model_copy(), changed
+
+    def overview(self) -> dict:
+        """토큰을 뺀 전체 목록과 구역별 근무 인원."""
+        with self._lock:
+            people = [r.model_dump(exclude={"token"}) for r in self.responders.values()]
+        by_zone = {z: {"onDuty": 0, "total": 0} for z in NUMBERED_ZONES}
+        center = {"onDuty": 0, "total": 0}
+        for r in people:
+            bucket = center if r["role"] == "통제소" else by_zone.get(r["zoneId"])
+            if bucket is None:
+                continue
+            bucket["total"] += 1
+            bucket["onDuty"] += 1 if r["onDuty"] else 0
+        return {"responders": people, "dutyByZone": by_zone, "controlCenter": center}
 
     @staticmethod
     def neighbors(zone_id: str) -> tuple[str, ...]:
