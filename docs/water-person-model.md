@@ -5,7 +5,9 @@
 ## 모델과 가중치
 
 - 모델 계열은 Ultralytics YOLO11n 객체 탐지다. 입수객 후보 클래스는 `water_person` 하나이며, 저장소 추론 환경은 Ultralytics 8.3.200을 사용한다.
-- 모델 가중치 배포와 최종 선정은 보류 상태다. 아래 SHA-256은 로컬 실험에서 사용한 파일을 식별한다. 두 파일 모두 실험의 `last.pt`다.
+- 2단계 시연은 GLORY 음성 보강 실험의 `last.pt`를 `ai/water_person/weights/glory.pt`로 사용한다. SHA-256은 `f074b0bc75049c43c4c5cf6f22234baf6125b9c422b6bbe29afbdf4e0c346fe8`이다. 이는 제한된 시연 설정이며 독립 TEST에서 성능이 검증된 최종 운영 모델은 아니다.
+- 시연의 이안류 1단계는 `ai/rip_current/weights/run2/best.pt` (SHA-256 `e290933a066b36db677885588140f3d4dec9443f5a202ac39e22fd1a7fc5fc10`)를 사용한다.
+- 아래 SHA-256은 이전 로컬 비교 실험에서 사용한 파일을 식별한다. 두 파일 모두 실험의 `last.pt`다.
 
 | 실험 체크포인트 | 초기 가중치 | SHA-256 |
 | --- | --- | --- |
