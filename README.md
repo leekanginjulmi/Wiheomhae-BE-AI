@@ -62,3 +62,10 @@ uv run python -m app.ripeye.load_poll --base-url http://127.0.0.1:8001 --token $
 ```
 - `verify_http`: 단계별 PASS/FAIL과 응답 시간(ms). 첫 실패에서 멈추고 종료 코드 1
 - `load_poll`: 클라이언트마다 1초 간격·2초 타임아웃으로 조회하고, 도중 게시를 1회 호출해 모든 클라이언트가 새 버전을 보기까지의 시간(반영 시간)을 잰다
+
+### 관리자 모니터링·호출 API (위험해(海) 기획)
+기존 6개 엔드포인트는 그대로이며 아래를 추가했다. 구역은 `A`, `B`와 `"1"`~`"15"`.
+- 관리자(Bearer `RIPEYE_ADMIN_TOKEN`): `GET /demo/api/admin/zones`(15구역 스냅샷), `GET /admin/zones/{id}`, `POST·GET /admin/requests`, `POST /admin/requests/{id}/dispatch`
+- 담당자(Bearer `RIPEYE_RESPONDER_TOKEN` + `X-Responder-Id`): `GET /responder/inbox`, `POST /responder/requests/{id}/ack`·`/release`, `POST /responder/zones/{id}/closure`
+- 호출 후 `RIPEYE_ESCALATION_SECONDS`(기본 20)마다 구역 담당 → 인접 구역 조장 → 통제소로 넘어가며 각 단계를 요청 `events`에 기록한다
+- 명단은 `fixtures/roster.v1.json`(`RIPEYE_ROSTER_PATH`로 교체). 근거와 합의 필요 항목은 `docs/be-review-admin-pivot.md`
