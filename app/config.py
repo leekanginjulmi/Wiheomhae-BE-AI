@@ -21,6 +21,10 @@ class Settings(BaseSettings):
     ripeye_calibration_path: str | None = None
     # 호출 후 확인이 없을 때 다음 단계로 넘기기까지의 초(구역 담당 → 인접 조장 → 통제소)
     ripeye_escalation_seconds: float = Field(default=20.0, gt=0, le=86400)
+    # AI 서버(실시간 분석). 비우면 연결하지 않고 번들 결과만 쓴다.
+    ripeye_ai_base_url: str | None = None
+    ripeye_ai_api_key: str | None = None
+    ripeye_ai_timeout_seconds: float = Field(default=3.0, gt=0)
     # 웹 빌드 폴더(명세 §8). 없으면 정적 서빙만 건너뛴다.
     ripeye_web_dir: str = "ripeye/web/dist"
 

@@ -95,3 +95,11 @@ uv run python -m app.ripeye.load_poll --target snapshot --token $RIPEYE_ADMIN_TO
 
 - 지도 좌표: `RIPEYE_CALIBRATION_PATH`에 구역별 영상 기준점 4곳·지도 기준점 4곳 보정 파일(예시 `fixtures/calibration.example.json`)을 주면 `GET /demo/api/admin/zones/{id}`에 `mapView`(사람 발 위치, 이안류 네 모서리)가 붙고 `GET /admin/calibration`으로 보정된 구역을 본다. 파일이 없으면 변환 없이 기존 응답 그대로다. 방식·한계·합의할 질문은 `docs/map-coordinate-proposal.md`
 - 요청 종료 구분: 응답의 `releaseKind`가 `field_completed`(담당자 해제)인지 `admin_override`(관리자 강제 종료)인지, `releasedBy`·`releaseReason`·`releasedAt`으로 누가·왜·언제 종료했는지 알 수 있다. 강제 종료 `POST /admin/requests/{id}/release`는 `reason`이 필수다. FE 질문에 대한 회신은 `docs/fe-review-reply.md`
+
+
+### AI 서버 연결(실시간 분석)
+`RIPEYE_AI_BASE_URL`을 설정하면 관리자가 선택한 장면의 이미지를 AI 서버로 보내 탐지·판정을 실시간 결과로 바꿀 수 있다.
+- `POST /demo/api/admin/scene/analyze`: 현재 장면 분석(성공 200, AI 실패 502 `AI_UNAVAILABLE`이며 기존 장면 유지, 미설정 503 `AI_NOT_CONFIGURED`)
+- `GET /demo/api/admin/ai/health`: 연결 여부와 응답 시간
+- AI 서버 계약(제안): `GET /health`, `POST /analyze`(multipart `file`, `sceneId`, `cameraId`) → `{rip, people}`(번들과 같은 형식). 자세한 내용은 `app/ripeye/ai_client.py`
+- 리허설용 모의 AI: `uv run uvicorn app.ripeye.mock_ai:app --port 9000`

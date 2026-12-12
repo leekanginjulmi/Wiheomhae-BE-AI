@@ -6,7 +6,8 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
-from app.ripeye.bundle import LoadedBundle, Scene
+from app.ripeye.assessment import compute_assessment
+from app.ripeye.bundle import LoadedBundle, PeopleGroup, RipGroup, Scene
 from app.ripeye.errors import ApiError
 from app.ripeye.requests import RequestBook
 
@@ -210,6 +211,22 @@ class RipeyeState:
             self.requests.unblock_auto(zone_id)
         self.sync_playback()  # 시작 즉시 프레임 0에 요청 규칙 적용
         return next(e for e in self.playback_status() if e["zoneId"] == zone_id)
+
+    def apply_analysis(self, scene_id: str, rip: RipGroup, people: PeopleGroup) -> Scene:
+        """AI 서버의 실시간 결과로 장면의 탐지와 판정을 교체하고, 조건이 맞으면 요청을 만든다."""
+        with self._lock:
+            if self.bundle is None or scene_id not in self.bundle.scenes:
+                raise ApiError(404, "SCENE_NOT_FOUND", f"unknown sceneId: {scene_id}")
+            scene = self.bundle.scenes[scene_id].model_copy(
+                update={
+                    "rip": rip,
+                    "people": people,
+                    "assessment": compute_assessment(rip, people),
+                }
+            )
+            self.bundle.scenes[scene_id] = scene
+        self.requests.auto_from_scene(scene)
+        return scene
 
     def select_scene(self, scene_id: str) -> Scene:
         with self._lock:
