@@ -36,10 +36,32 @@ def percentile(values: list[float], p: float) -> float:
     return ordered[min(len(ordered) - 1, int(round(p / 100 * (len(ordered) - 1))))]
 
 
-def run(base_url: str, token: str, clients: int, seconds: float, zone: str = "A") -> dict:
-    url = f"/demo/api/public/zones/{zone}"
+def run(
+    base_url: str,
+    token: str,
+    clients: int,
+    seconds: float,
+    zone: str | None = None,
+    target_kind: str = "zone",
+) -> dict:
+    """target_kind: zone = 공개 구역 조회(기본), snapshot = 관리자 15구역 스냅샷."""
+    auth = {"Authorization": f"Bearer {token}"}
+    if target_kind == "snapshot":
+        zone = zone or "5"
+        url, poll_headers = "/demo/api/admin/zones", auth
+
+        def version_of(body: dict) -> int:
+            return next(z for z in body["zones"] if z["zoneId"] == zone)["closure"]["version"]
+
+    else:
+        zone = zone or "A"
+        url, poll_headers = f"/demo/api/public/zones/{zone}", {}
+
+        def version_of(body: dict) -> int:
+            return body["closure"]["version"]
+
     with httpx.Client(base_url=base_url, timeout=5) as admin:
-        start_version = admin.get(url).json()["closure"]["version"]
+        start_version = version_of(admin.get(url, headers=poll_headers).json())
     target = start_version + 1
     stop = threading.Event()
     logs = [ClientLog() for _ in range(clients)]
@@ -52,11 +74,11 @@ def run(base_url: str, token: str, clients: int, seconds: float, zone: str = "A"
             while not stop.is_set():
                 t = time.perf_counter()
                 try:
-                    res = c.get(url)
+                    res = c.get(url, headers=poll_headers)
                     log.latencies_ms.append((time.perf_counter() - t) * 1000)
                     if res.status_code != 200:
                         log.errors += 1
-                    elif log.seen_at is None and res.json()["closure"]["version"] >= target:
+                    elif log.seen_at is None and version_of(res.json()) >= target:
                         log.seen_at = time.perf_counter()
                 except httpx.HTTPError:
                     log.errors += 1
@@ -121,10 +143,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--token", required=True)
     ap.add_argument("--clients", type=int, default=20)
     ap.add_argument("--seconds", type=float, default=10)
+    ap.add_argument("--target", choices=["zone", "snapshot"], default="zone")
     args = ap.parse_args(sys.argv[1:] if argv is None else argv)
     try:
-        r = run(args.base_url, args.token, args.clients, args.seconds)
-    except (httpx.HTTPError, KeyError) as e:
+        r = run(args.base_url, args.token, args.clients, args.seconds, target_kind=args.target)
+    except (httpx.HTTPError, KeyError, StopIteration) as e:
         print(f"FAIL: 서버에 접속하지 못했거나 초기 상태가 아닙니다 ({type(e).__name__})")
         return 1
     print(report(r))

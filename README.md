@@ -70,3 +70,13 @@ uv run python -m app.ripeye.load_poll --base-url http://127.0.0.1:8001 --token $
 - 호출 후 `RIPEYE_ESCALATION_SECONDS`(기본 20)마다 구역 담당 → 인접 구역 조장 → 통제소로 넘어가며 각 단계를 요청 `events`에 기록한다
 - 명단은 `fixtures/roster.v1.json`(`RIPEYE_ROSTER_PATH`로 교체). 근거와 합의 필요 항목은 `docs/be-review-admin-pivot.md`
 - 담당자 근무 상태: `GET /demo/api/admin/responders`(전체 목록·구역별 근무 인원, 토큰 값 제외), `POST /admin/responders/{id}/duty`(`{"onDuty": true|false}`). 변경은 이후 호출부터 반영되고 이미 호출된 요청의 수신자는 바뀌지 않는다. 재시작하면 명단 파일 값으로 돌아간다
+
+### 관리자 흐름 검증·부하 (확인 요청·에스컬레이션)
+```bash
+# 서버를 초기 상태로 띄운 뒤 (에스컬레이션을 짧게 보려면 RIPEYE_ESCALATION_SECONDS=2)
+uv run python -m app.ripeye.verify_http --flow admin --token $RIPEYE_ADMIN_TOKEN \
+  --responder-token $RIPEYE_RESPONDER_TOKEN --escalation-seconds 20 --out admin-record.md
+uv run python -m app.ripeye.load_poll --target snapshot --token $RIPEYE_ADMIN_TOKEN --clients 20 --seconds 10
+```
+- `--flow admin`: 스냅샷 → 요청 생성·호출 → 담당자 인박스 → 단계 2 도달(시각 기록) → 확인·해제 → 담당자 통제 게시·해제, 15단계 PASS/FAIL
+- `--target snapshot`: 관리자 스냅샷을 N대가 1초 간격으로 폴링하며 게시 반영 시간을 잰다. 기본 대상은 기존 공개 구역 조회
