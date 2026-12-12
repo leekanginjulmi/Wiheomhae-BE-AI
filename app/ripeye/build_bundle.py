@@ -28,6 +28,7 @@ from app.ripeye.bundle import (
     ZoneId,
     validate_file,
 )
+from app.ripeye.state import ZONES
 
 Split = Literal["TRAIN", "DEV", "EVAL", "DEMO"]
 
@@ -144,7 +145,7 @@ def assemble(
 
     for f in frames:
         zone = f.zoneId or zone_map.get(f.sceneId)
-        if zone not in ("A", "B"):
+        if zone not in ZONES:
             errors.append(f"{f.sceneId}: zoneId missing (manifest zoneId or --zone-map)")
         img = (base / f.relativeImagePath).resolve()
         if base not in img.parents:

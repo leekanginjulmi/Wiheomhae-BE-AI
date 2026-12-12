@@ -68,7 +68,7 @@ def test_traversal_and_missing_are_404(client, path):
 
 
 def test_api_still_wins_over_static(client):
-    assert client.get("/demo/health").json() == {"status": "ok"}
+    assert client.get("/demo/health").json()["status"] == "ok"
     assert client.get("/demo/api/public/zones/A").json()["zoneId"] == "A"
     assert client.get("/demo/api/admin/scene").status_code == 401
 

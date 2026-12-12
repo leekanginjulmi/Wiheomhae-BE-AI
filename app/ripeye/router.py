@@ -65,8 +65,8 @@ class ClosureRequest(BaseModel):
 
 @router.head("/health", include_in_schema=False)
 @router.get("/health")
-def health() -> dict[str, str]:
-    return {"status": "ok"}
+def health(state: State) -> dict[str, str]:
+    return {"status": "ok", "instanceId": state.instance_id, "startedAt": state.started_at}
 
 
 @router.head("/api/public/zones/{zone_id}", include_in_schema=False)
