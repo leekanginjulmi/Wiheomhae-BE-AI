@@ -216,6 +216,22 @@ def set_duty(responder_id: str, body: DutyBody, state: State, response: Response
     return responder.model_dump(exclude={"token"})
 
 
+@router.post("/api/admin/requests/{request_id}/release", dependencies=[Admin])
+def admin_release_request(
+    request_id: str, body: VersionBody, state: State, response: Response
+) -> dict[str, Any]:
+    """관리자 강제 종료(미확인으로 구역이 막힌 요청 정리). 통제(closure)는 바꾸지 않는다."""
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        result = state.requests.force_release(request_id, body.expectedVersion)
+    except ApiError as e:
+        if e.status_code == 409:
+            log.warning("409 request=%s admin release: %s", request_id, e.detail)
+        raise
+    log.warning("request %s released by admin override", request_id)
+    return result
+
+
 @router.get("/api/admin/media/{filename}", dependencies=[Admin])
 def get_media(filename: str, state: State) -> FileResponse:
     # 허용 목록의 키로만 조회하며 파일시스템 경로로 해석하지 않는다 (명세 §3.5).
