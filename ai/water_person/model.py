@@ -21,6 +21,13 @@ class Detection:
     score: float
 
 
+@dataclass(frozen=True, slots=True)
+class InferenceResult:
+    width: int
+    height: int
+    detections: tuple[Detection, ...]
+
+
 class ModelError(RuntimeError):
     """The checkpoint cannot supply water-person detections."""
 
