@@ -36,7 +36,9 @@ async def lifespan(app: FastAPI):
     else:
         app.state.web_dir = None
         log.warning("web build not found (%s): /demo/*.html is disabled", web_dir)
+    ripeye_router.auth_log.reset()
     yield
+    ripeye_router.auth_log.flush(logging.getLogger("ripeye.api"))
 
 
 settings = get_settings()

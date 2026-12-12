@@ -9,9 +9,12 @@ from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr
 
 from app.config import get_settings
 from app.ripeye.errors import ApiError
+from app.ripeye.logthrottle import WindowThrottle
 from app.ripeye.state import ZONES, RipeyeState
 
 log = logging.getLogger("ripeye.api")
+# 무인증 요청이 몰려도 401 로그가 요청 수만큼 늘지 않게 한다(60초당 5건 + 요약).
+auth_log = WindowThrottle(limit=5, window_s=60.0)
 
 NO_STORE = {"Cache-Control": "no-store"}
 
@@ -30,7 +33,7 @@ def require_admin(authorization: Annotated[str | None, Header()] = None) -> None
         or not supplied
         or not secrets.compare_digest(supplied.encode(), token.encode())
     ):
-        log.warning("401 admin auth failed")
+        auth_log.warning(log, "401 admin auth failed", "401 admin auth failed")
         raise ApiError(401, "UNAUTHORIZED", "missing or invalid admin token")
 
 
