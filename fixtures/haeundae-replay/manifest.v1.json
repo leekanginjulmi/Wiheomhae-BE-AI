@@ -13,22 +13,22 @@
       "zoneId": "4"
     },
     {
-      "sceneId": "GLORY-20190816-130539",
+      "sceneId": "GLORY-20190816-130615",
       "cameraId": "GLORY",
-      "capturedAt": "2019-08-16T13:05:39+09:00",
+      "capturedAt": "2019-08-16T13:06:15+09:00",
       "groupId": "GLORY-20190816-REPLAY-DEMO",
-      "relativeImagePath": "images/HD_GLORY_20190816_130539.jpg",
+      "relativeImagePath": "images/HD_GLORY_20190816_130615.jpg",
       "frameWidth": 1920,
       "frameHeight": 1080,
       "split": "DEMO",
       "zoneId": "4"
     },
     {
-      "sceneId": "GLORY-20190816-130615",
+      "sceneId": "GLORY-20190816-130728",
       "cameraId": "GLORY",
-      "capturedAt": "2019-08-16T13:06:15+09:00",
+      "capturedAt": "2019-08-16T13:07:28+09:00",
       "groupId": "GLORY-20190816-REPLAY-DEMO",
-      "relativeImagePath": "images/HD_GLORY_20190816_130615.jpg",
+      "relativeImagePath": "images/HD_GLORY_20190816_130728.jpg",
       "frameWidth": 1920,
       "frameHeight": 1080,
       "split": "DEMO",

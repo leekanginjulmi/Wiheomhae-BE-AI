@@ -8,25 +8,36 @@
       "detections": []
     },
     {
-      "sceneId": "GLORY-20190816-130539",
+      "sceneId": "GLORY-20190816-130615",
       "cameraId": "GLORY",
       "source": "MODEL_OUTPUT",
       "detections": [
         {
           "bbox": [
-            0.8049813270568847,
-            0.6307961216679325,
-            0.8093388954798381,
-            0.6463838365342882
+            0.38635286887486775,
+            0.35670339089852793,
+            0.3905655860900879,
+            0.3666037029690213
           ],
-          "score": 0.3895637094974518,
+          "score": 0.2605724632740021,
+          "inWater": true,
+          "dwellSeconds": null
+        },
+        {
+          "bbox": [
+            0.6027632554372152,
+            0.4488241690176505,
+            0.606775951385498,
+            0.46092194451226126
+          ],
+          "score": 0.5404958724975586,
           "inWater": true,
           "dwellSeconds": null
         }
       ]
     },
     {
-      "sceneId": "GLORY-20190816-130615",
+      "sceneId": "GLORY-20190816-130728",
       "cameraId": "GLORY",
       "source": "UNAVAILABLE",
       "detections": []
