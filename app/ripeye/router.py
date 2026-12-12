@@ -5,7 +5,15 @@ from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Header, Request, Response
 from fastapi.responses import FileResponse
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StrictBool,
+    StrictInt,
+    StrictStr,
+    field_validator,
+)
 
 from app.config import get_settings
 from app.ripeye import admin_view
@@ -246,19 +254,37 @@ def set_duty(responder_id: str, body: DutyBody, state: State, response: Response
     return responder.model_dump(exclude={"token"})
 
 
+class AdminReleaseBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    expectedVersion: StrictInt = Field(ge=0)
+    reason: StrictStr = Field(min_length=1, max_length=200)
+
+    @field_validator("reason")
+    @classmethod
+    def _not_blank(cls, v: str) -> str:
+        if not v.strip():
+            raise ValueError("reason must not be blank")
+        return v.strip()
+
+
 @router.post("/api/admin/requests/{request_id}/release", dependencies=[Admin])
 def admin_release_request(
-    request_id: str, body: VersionBody, state: State, response: Response
+    request_id: str, body: AdminReleaseBody, state: State, response: Response
 ) -> dict[str, Any]:
-    """관리자 강제 종료(미확인으로 구역이 막힌 요청 정리). 통제(closure)는 바꾸지 않는다."""
+    """관리자 강제 종료(미확인으로 구역이 막힌 요청 정리). 통제(closure)는 바꾸지 않는다.
+
+    현장 조치 완료와 구분되도록 응답에 releaseKind=admin_override, releasedBy=admin,
+    releaseReason을 남긴다.
+    """
     response.headers["Cache-Control"] = "no-store"
     try:
-        result = state.requests.force_release(request_id, body.expectedVersion)
+        result = state.requests.force_release(request_id, body.expectedVersion, body.reason)
     except ApiError as e:
         if e.status_code == 409:
             log.warning("409 request=%s admin release: %s", request_id, e.detail)
         raise
-    log.warning("request %s released by admin override", request_id)
+    log.warning("request %s released by admin override: %s", request_id, body.reason)
     return result
 
 
