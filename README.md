@@ -32,3 +32,9 @@ RIPEYE_ADMIN_TOKEN=<토큰> uv run fastapi run app/main.py --port 8001
 ```
 - 관리자 API는 `Authorization: Bearer <RIPEYE_ADMIN_TOKEN>`. 토큰이 없으면 모두 401.
 - `RIPEYE_BUNDLE_PATH`(선택): 사전 추론 번들. 검증 실패 시 `fixtures/bundle.v1.json`(전체 모의)으로 대체.
+
+### 번들 사전 검사
+AI 담당이 넘긴 번들은 서버를 띄우기 전에 먼저 검사한다. 위반을 모두 출력하며, 통과 0 / 실패 1을 종료 코드로 돌려준다.
+```bash
+uv run python -m app.ripeye.check_bundle path/to/bundle.v1.json
+```
