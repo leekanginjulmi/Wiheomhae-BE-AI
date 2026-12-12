@@ -176,6 +176,9 @@ def test_memory_stays_flat_over_repeated_cycles():
 def test_startup_shutdown_leaves_no_threads_or_tasks(monkeypatch):
     monkeypatch.setenv("RIPEYE_ADMIN_TOKEN", "adm")
     get_settings.cache_clear()
+    # 첫 기동에서 생기는 상주 스레드(요청 처리 풀)는 누수가 아니므로 워밍업 뒤에 기준을 잡는다.
+    with TestClient(app) as c:
+        assert c.get("/demo/health").status_code == 200
     baseline = threading.active_count()
     for _ in range(10):
         with TestClient(app) as c:
