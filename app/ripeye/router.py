@@ -18,6 +18,7 @@ from pydantic import (
 
 from app.config import get_settings
 from app.ripeye import admin_view
+from app.ripeye.ai_client import AiClient, AiUnavailable
 from app.ripeye.errors import ApiError
 from app.ripeye.logthrottle import WindowThrottle
 from app.ripeye.state import ZONES, RipeyeState, iso
@@ -172,6 +173,49 @@ def get_calibration(state: State, response: Response) -> dict[str, Any]:
     response.headers["Cache-Control"] = "no-store"
     cal = state.calibration
     return {"zones": cal.listing() if cal is not None else []}
+
+
+def get_ai(request: Request) -> AiClient | None:
+    return getattr(request.app.state, "ai_client", None)
+
+
+@router.get("/api/admin/ai/health", dependencies=[Admin])
+def ai_health(request: Request, response: Response) -> dict[str, Any]:
+    response.headers.update(NO_STORE)
+    client = get_ai(request)
+    if client is None:
+        return {"configured": False, "reachable": False, "latencyMs": None}
+    try:
+        return {"configured": True, "reachable": True, "latencyMs": round(client.health(), 1)}
+    except AiUnavailable as e:
+        log.warning("ai health failed: %s", e)
+        return {"configured": True, "reachable": False, "latencyMs": None}
+
+
+@router.post("/api/admin/scene/analyze", dependencies=[Admin])
+def analyze_scene(request: Request, state: State, response: Response) -> dict[str, Any]:
+    """선택된 장면의 이미지를 AI 서버로 보내 탐지·판정을 실시간 결과로 바꾼다.
+
+    실패하면 502이고 기존 장면 데이터는 그대로 둔다.
+    """
+    response.headers.update(NO_STORE)
+    client = get_ai(request)
+    if client is None:
+        raise ApiError(503, "AI_NOT_CONFIGURED", "RIPEYE_AI_BASE_URL is not set")
+    scene = state.current_scene()
+    if scene is None:
+        raise ApiError(409, "NO_SCENE_SELECTED", "select a scene first")
+    path = state.bundle.media.get(scene.mediaPath) if state.bundle and scene.mediaPath else None
+    if path is None:
+        raise ApiError(409, "NO_SCENE_IMAGE", "the selected scene has no image")
+    try:
+        rip, people = client.analyze(path.read_bytes(), path.name, scene.sceneId, scene.cameraId)
+    except AiUnavailable as e:
+        log.warning("ai analyze failed scene=%s: %s", scene.sceneId, e)
+        raise ApiError(502, "AI_UNAVAILABLE", str(e)) from e
+    updated = state.apply_analysis(scene.sceneId, rip, people)
+    log.info("ai analyzed scene=%s assessment=%s", scene.sceneId, updated.assessment)
+    return {"scene": updated.model_dump(), "analyzedAt": iso(state.clock())}
 
 
 @router.get("/api/admin/zones", dependencies=[Admin])

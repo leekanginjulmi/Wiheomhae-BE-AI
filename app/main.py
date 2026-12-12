@@ -11,6 +11,7 @@ from app.api import health
 from app.config import get_settings
 from app.ripeye import router as ripeye_router
 from app.ripeye import web as ripeye_web
+from app.ripeye.ai_client import AiClient
 from app.ripeye.bundle import load_bundle
 from app.ripeye.errors import register_error_handlers
 from app.ripeye.geo import load_calibration
@@ -66,6 +67,17 @@ async def lifespan(app: FastAPI):
         escalation_seconds=settings.ripeye_escalation_seconds,
         calibration=load_calibration(settings.ripeye_calibration_path),
     )
+    app.state.ai_client = (
+        AiClient(
+            settings.ripeye_ai_base_url,
+            settings.ripeye_ai_api_key,
+            settings.ripeye_ai_timeout_seconds,
+        )
+        if settings.ripeye_ai_base_url
+        else None
+    )
+    if app.state.ai_client is None:
+        log.info("RIPEYE_AI_BASE_URL is not set: AI 서버 연결 없이 번들 결과만 사용")
     web_dir = Path(settings.ripeye_web_dir).resolve()
     if web_dir.is_dir():
         app.state.web_dir = web_dir
