@@ -255,6 +255,34 @@ class RequestBook:
             }
         )
 
+    def force_release(self, request_id: str, expected_version: int | None) -> dict[str, Any]:
+        """관리자 강제 종료. 아무도 확인하지 않은 요청이 구역을 영구히 막지 않게 한다."""
+        with self._lock:
+            self._advance_all_locked()
+            req = self._find(request_id)
+            if expected_version is not None and expected_version != req.version:
+                raise self._conflict(
+                    req, f"expectedVersion {expected_version} != current {req.version}"
+                )
+            if req.status == "released":
+                raise self._conflict(req, "already released")
+            previous = req.status
+            req.released_at = self._now()
+            req.version += 1
+            req.status = "released"
+            req.events.append(
+                {
+                    "at": req.released_at,
+                    "requestId": req.request_id,
+                    "from": previous,
+                    "to": "released",
+                    "actor": "admin",
+                    "stage": req.stage,
+                    "note": "released by admin override",
+                }
+            )
+            return self._dict(req)
+
     # 수신자·인박스 -----------------------------------------------------
     def _add_recipients(self, req: Request, plan: list[tuple[int, str, str]]) -> None:
         """호출 시 단계별 수신자를 만든다. 1단계는 바로 전달(sent), 나머지는 대기(queued)."""
