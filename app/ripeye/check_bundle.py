@@ -6,6 +6,7 @@
 import sys
 from pathlib import Path
 
+from app.ripeye.assessment import input_mode_label, source_counts
 from app.ripeye.bundle import validate_file
 
 
@@ -22,6 +23,12 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  - {e}")
         return 1
     print(f"OK {path}: {len(loaded.scenes)} scenes, {len(loaded.media)} images")
+    rip, people = source_counts(loaded.scenes.values())
+    fmt = lambda c: " ".join(f"{k}={v}" for k, v in sorted(c.items()))  # noqa: E731
+    print(
+        f"  입력 모드: {input_mode_label(loaded.scenes.values())} | "
+        f"rip {fmt(rip)} | people {fmt(people)}"
+    )
     for sc in loaded.scenes.values():
         print(
             f"  {sc.sceneId} zone={sc.zoneId} assessment={sc.assessment} "
