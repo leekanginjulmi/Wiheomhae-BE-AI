@@ -15,5 +15,6 @@ RUN useradd --create-home appuser
 WORKDIR /app
 COPY --from=builder --chown=appuser:appuser /app /app
 USER appuser
-EXPOSE 8000
-CMD ["fastapi", "run", "app/main.py", "--host", "0.0.0.0", "--port", "8000"]
+EXPOSE 8001
+# 상태가 메모리에 있으므로 워커는 반드시 1개 (명세 §1, §7)
+CMD ["fastapi", "run", "app/main.py", "--host", "0.0.0.0", "--port", "8001", "--workers", "1"]

@@ -5,8 +5,12 @@ FastAPI + uv + Docker
 ## 로컬 실행
 ```bash
 uv sync
-uv run fastapi dev app/main.py
+# 파도눈 명세 §1과 같은 형태 (상태가 메모리에 있으므로 워커 1개)
+RIPEYE_ADMIN_TOKEN=<토큰> uv run uvicorn app.main:app --host 0.0.0.0 --port 8001 --workers 1
+# 개발(리로드): uv run fastapi dev app/main.py --port 8001
 ```
+
+명세의 `ripeye.backend.main:app`은 이 레포에서 `app.main:app`에 해당한다.
 
 ## Docker
 ```bash
@@ -14,7 +18,7 @@ docker compose up --build
 # 개발(리로드): docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build
 ```
 
-http://localhost:8000/docs · `/health`
+http://localhost:8001/docs · `/health` · `/demo/health`
 
 ## 테스트 / 린트
 CI(`.github/workflows/ci.yml`)와 같은 명령이다. 커버리지 90% 미만이면 pytest가 실패한다.
@@ -28,7 +32,7 @@ uv run ruff check . && uv run ruff format .
 `/demo` 아래 6개 엔드포인트. 상태는 메모리에 있으므로 **워커 1개**로 실행한다(Dockerfile 기본값).
 
 ```bash
-RIPEYE_ADMIN_TOKEN=<토큰> uv run fastapi run app/main.py --port 8001
+RIPEYE_ADMIN_TOKEN=<토큰> uv run uvicorn app.main:app --port 8001 --workers 1
 ```
 - 관리자 API는 `Authorization: Bearer <RIPEYE_ADMIN_TOKEN>`. 토큰이 없으면 모두 401.
 - `RIPEYE_BUNDLE_PATH`(선택): 사전 추론 번들. 검증 실패 시 `fixtures/bundle.v1.json`(전체 모의)으로 대체.
