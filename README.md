@@ -17,8 +17,10 @@ docker compose up --build
 http://localhost:8000/docs · `/health`
 
 ## 테스트 / 린트
+CI(`.github/workflows/ci.yml`)와 같은 명령이다. 커버리지 90% 미만이면 pytest가 실패한다.
 ```bash
-uv run pytest
+uv sync --locked
+uv run pytest --cov=app
 uv run ruff check . && uv run ruff format .
 ```
 

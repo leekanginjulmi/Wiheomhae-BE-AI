@@ -1,0 +1,57 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      # .python-version(3.12)을 읽어 같은 버전을 설치한다
+      - name: Install dependencies
+        run: uv sync --locked
+
+      - name: Ruff (lint)
+        run: uv run ruff check .
+
+      - name: Ruff (format)
+        run: uv run ruff format --check .
+
+      - name: Pytest with coverage
+        shell: bash  # -eo pipefail: tee 뒤에서도 pytest 실패가 그대로 전달된다
+        run: uv run pytest --cov=app --cov-report=term-missing | tee pytest.log
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### pytest"
+            echo '```'
+            grep -E "passed|failed|error|TOTAL" pytest.log || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  docker-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image (no push)
+        run: docker build -t wiheomhae-be-ai:ci .
