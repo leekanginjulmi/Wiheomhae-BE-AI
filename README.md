@@ -53,3 +53,12 @@ uv run python -m app.ripeye.build_bundle --manifest manifest.v1.json \
 ```
 - 기본은 `split=DEMO` 프레임만 사용(`--all-splits`로 전체), `sceneId`·`cameraId`가 같은 결과끼리 결합
 - 결과가 없는 프레임은 `UNASSESSABLE`로 조립. `assessment`는 명세 §4 규칙으로 계산
+### API 호출 검증과 부하 측정
+서버를 띄운 뒤(초기 상태) 명세 §6 시퀀스와 §7 폴링 부하를 확인한다.
+```bash
+uv run python -m app.ripeye.verify_http --base-url http://127.0.0.1:8001 --token $RIPEYE_ADMIN_TOKEN --out record.md
+# 서버를 재시작해 초기 상태로 돌린 뒤
+uv run python -m app.ripeye.load_poll --base-url http://127.0.0.1:8001 --token $RIPEYE_ADMIN_TOKEN --clients 20 --seconds 10
+```
+- `verify_http`: 단계별 PASS/FAIL과 응답 시간(ms). 첫 실패에서 멈추고 종료 코드 1
+- `load_poll`: 클라이언트마다 1초 간격·2초 타임아웃으로 조회하고, 도중 게시를 1회 호출해 모든 클라이언트가 새 버전을 보기까지의 시간(반영 시간)을 잰다
