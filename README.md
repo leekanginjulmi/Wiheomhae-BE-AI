@@ -14,7 +14,8 @@ RIPEYE_ADMIN_TOKEN=<토큰> uv run uvicorn app.main:app --host 0.0.0.0 --port 80
 
 ## Docker
 ```bash
-docker compose up --build
+docker compose up --build                  # api만 (/demo API는 DB 불필요)
+docker compose --profile db up --build     # api + PostgreSQL (/health/db 사용 시)
 # 개발(리로드): docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build
 ```
 
