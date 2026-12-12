@@ -1,18 +1,10 @@
-from dataclasses import dataclass
 from itertools import batched
 from pathlib import Path
 
 from .config import DEFAULT_CONFIG, InferenceConfig
 from .geometry import PixelRect, restore_detection, suppress_overlaps, tile_bounds
 from .image import read_image
-from .model import Detection, ModelError, TileDetector
-
-
-@dataclass(frozen=True, slots=True)
-class InferenceResult:
-    width: int
-    height: int
-    detections: tuple[Detection, ...]
+from .model import Detection, InferenceResult, ModelError, TileDetector
 
 
 def infer_image(
@@ -22,7 +14,7 @@ def infer_image(
     config: InferenceConfig = DEFAULT_CONFIG,
 ) -> InferenceResult:
     image = read_image(path)
-    detections = []
+    detections: list[Detection] = []
     for tiles in batched(tile_bounds(image.size, water_roi, config), 8):
         predictions = detector([image.crop(tile) for tile in tiles], config)
         if len(predictions) != len(tiles):
