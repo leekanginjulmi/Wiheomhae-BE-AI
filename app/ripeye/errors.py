@@ -42,7 +42,9 @@ def register_error_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(StarletteHTTPException)
     async def _http(_: Request, exc: StarletteHTTPException) -> JSONResponse:
-        code = {404: "NOT_FOUND", 405: "METHOD_NOT_ALLOWED"}.get(exc.status_code, "HTTP_ERROR")
+        code = {404: "NOT_FOUND", 405: "METHOD_NOT_ALLOWED", 503: "SERVICE_UNAVAILABLE"}.get(
+            exc.status_code, "HTTP_ERROR"
+        )
         # 405의 Allow 같은 원래 헤더를 보존하고 no-store를 덧붙인다.
         headers = {**(exc.headers or {}), "Cache-Control": "no-store"}
         return JSONResponse(
