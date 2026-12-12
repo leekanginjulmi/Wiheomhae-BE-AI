@@ -8,3 +8,12 @@ __pycache__/
 .coverage
 htmlcov/
 pytest.log
+
+# Local water-person training data and experiments.
+/.omo/local/
+/padonun-rip-current-positive-16830-jpg/
+/padonun-rip-current-positive-16830-jpg.zip
+**/training/
+**/train*.py
+**/*training*.py
+**/modeling/fit.py
