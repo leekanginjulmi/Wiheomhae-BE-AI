@@ -1,11 +1,13 @@
 import logging
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI
 
 from app.api import health
 from app.config import get_settings
 from app.ripeye import router as ripeye_router
+from app.ripeye import web as ripeye_web
 from app.ripeye.bundle import load_bundle
 from app.ripeye.errors import register_error_handlers
 from app.ripeye.state import RipeyeState
@@ -21,6 +23,13 @@ async def lifespan(app: FastAPI):
         log.error("RIPEYE_ADMIN_TOKEN is not set: all admin endpoints will return 401")
     # 번들은 시작 시 1회만 로드하고 실행 중 교체하지 않는다 (명세 §4).
     app.state.ripeye = RipeyeState(load_bundle(settings.ripeye_bundle_path))
+    web_dir = Path(settings.ripeye_web_dir).resolve()
+    if web_dir.is_dir():
+        app.state.web_dir = web_dir
+        log.info("serving web build: %s", web_dir)
+    else:
+        app.state.web_dir = None
+        log.warning("web build not found (%s): /demo/*.html is disabled", web_dir)
     yield
 
 
@@ -30,3 +39,5 @@ app = FastAPI(title=settings.app_name, debug=settings.debug, lifespan=lifespan)
 register_error_handlers(app)
 app.include_router(health.router)
 app.include_router(ripeye_router.router)
+# 정적 화면은 API 경로 뒤에 등록해 /demo/api/*, /demo/health가 우선하도록 한다.
+app.include_router(ripeye_web.router)
