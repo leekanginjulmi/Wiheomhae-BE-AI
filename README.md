@@ -59,6 +59,7 @@ uv run python -m app.ripeye.build_bundle --manifest manifest.v1.json \
 - [입수객 추론과 백엔드 JSON 내보내기](docs/water-person-inference.md)
 - [입수객 모델과 학습 조건](docs/water-person-model.md)
 - [해운대 DEV 탐지·오탐·누락 결과](docs/water-person-evaluation.md)
+- [AI 2 사전 분석 재생과 관리자 API 시연](docs/water-person-replay.md)
 
 ### API 호출 검증과 부하 측정
 서버를 띄운 뒤(초기 상태) 명세 §6 시퀀스와 §7 폴링 부하를 확인한다.
