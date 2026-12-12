@@ -83,3 +83,6 @@ uv run python -m app.ripeye.load_poll --target snapshot --token $RIPEYE_ADMIN_TO
 - Docker Compose: `RIPEYE_ADMIN_TOKEN`, `RIPEYE_RESPONDER_TOKEN`, `RIPEYE_ESCALATION_SECONDS`(기본 20)는 `.env` 없이 셸 환경변수만으로도 컨테이너에 전달된다. 파일 경로 설정(`RIPEYE_BUNDLE_PATH`, `RIPEYE_ROSTER_PATH`)은 파일 마운트가 필요해 `.env`와 볼륨으로 지정한다
 - 구역별 재생: 번들의 선택 필드 `playbacks`(`zoneId`, `intervalSeconds` 기본 3, `sceneIds`)가 있으면 `GET /demo/api/admin/playback`, `POST /admin/playback`(`{zoneId, action: start|stop, loop}`)로 구역마다 3초 간격으로 장면이 바뀐다. 재생 중인 구역은 스냅샷·상세가 현재 프레임을 쓰고, 프레임이 바뀔 때마다 자동 요청 규칙을 적용한다
 - 자동 요청은 박스 안 입수자의 `dwellSeconds`가 3초 이상일 때만 만든다. 값이 없으면(체류 미확인) 만들지 않는다
+
+
+- 지도 좌표: `RIPEYE_CALIBRATION_PATH`에 구역별 영상 기준점 4곳·지도 기준점 4곳 보정 파일(예시 `fixtures/calibration.example.json`)을 주면 `GET /demo/api/admin/zones/{id}`에 `mapView`(사람 발 위치, 이안류 네 모서리)가 붙고 `GET /admin/calibration`으로 보정된 구역을 본다. 파일이 없으면 변환 없이 기존 응답 그대로다. 방식·한계·합의할 질문은 `docs/map-coordinate-proposal.md`

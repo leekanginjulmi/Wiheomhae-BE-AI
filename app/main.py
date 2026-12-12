@@ -13,6 +13,7 @@ from app.ripeye import router as ripeye_router
 from app.ripeye import web as ripeye_web
 from app.ripeye.bundle import load_bundle
 from app.ripeye.errors import register_error_handlers
+from app.ripeye.geo import load_calibration
 from app.ripeye.roster import load_roster
 from app.ripeye.state import RipeyeState
 
@@ -48,6 +49,7 @@ async def lifespan(app: FastAPI):
         load_bundle(settings.ripeye_bundle_path),
         roster=load_roster(settings.ripeye_roster_path),
         escalation_seconds=settings.ripeye_escalation_seconds,
+        calibration=load_calibration(settings.ripeye_calibration_path),
     )
     web_dir = Path(settings.ripeye_web_dir).resolve()
     if web_dir.is_dir():

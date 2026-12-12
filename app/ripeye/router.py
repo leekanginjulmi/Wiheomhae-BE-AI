@@ -154,6 +154,13 @@ def control_playback(body: PlaybackBody, state: State, response: Response) -> di
     return result
 
 
+@router.get("/api/admin/calibration", dependencies=[Admin])
+def get_calibration(state: State, response: Response) -> dict[str, Any]:
+    response.headers["Cache-Control"] = "no-store"
+    cal = state.calibration
+    return {"zones": cal.listing() if cal is not None else []}
+
+
 @router.get("/api/admin/zones", dependencies=[Admin])
 def admin_zones(state: State, response: Response) -> dict[str, Any]:
     response.headers["Cache-Control"] = "no-store"
