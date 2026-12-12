@@ -1,13 +1,17 @@
 import json
 import subprocess
 import sys
+from collections.abc import Iterator
+from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
+from fastapi.testclient import TestClient
 from PIL import Image
 
+from app.config import get_settings
+from app.main import app
 from app.ripeye.build_bundle import Frame, Manifest, assemble
-from app.ripeye.bundle import validate_file
 
 
 @pytest.fixture
@@ -30,9 +34,8 @@ def manifest_path(tmp_path: Path) -> Path:
             ("unavailable", "2019-06-07T09:02:54+09:00"),
         ]
     ]
-    image = Image.new("RGB", (200, 100))
-    for frame in frames:
-        image.save(tmp_path / frame.relativeImagePath)
+    for index, frame in enumerate(frames):
+        Image.new("RGB", (200, 100), (index * 60, 30, 60)).save(tmp_path / frame.relativeImagePath)
     path = tmp_path / "manifest.v1.json"
     path.write_text(Manifest(schemaVersion=1, frames=frames).model_dump_json(), encoding="utf-8")
     return path
@@ -58,9 +61,8 @@ def _export(manifest: Path, index: Path, output: Path) -> subprocess.CompletedPr
     )
 
 
-def test_export_is_consumed_by_backend_with_manifest_metadata(
-    tmp_path: Path, manifest_path: Path
-) -> None:
+@pytest.fixture
+def replay_bundle(tmp_path: Path, manifest_path: Path) -> Path:
     prediction_dir = tmp_path / "predictions"
     prediction_dir.mkdir()
     candidate = {"bbox": [80, 40, 120, 60], "score": 0.87}
@@ -105,26 +107,89 @@ def test_export_is_consumed_by_backend_with_manifest_metadata(
     exported = _export(manifest_path, index, people)
     assert exported.returncode == 0, exported.stderr
     assert assemble(manifest_path, rip, people, tmp_path / "bundle")[1] == []
-    loaded, errors = validate_file(tmp_path / "bundle" / "bundle.v1.json")
+    return tmp_path / "bundle" / "bundle.v1.json"
 
-    assert loaded is not None, errors
-    scene = loaded.scenes["candidate"]
-    assert (scene.cameraId, scene.zoneId, scene.capturedAt) == (
+
+@pytest.fixture
+def replay_client(replay_bundle: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
+    monkeypatch.setenv("RIPEYE_BUNDLE_PATH", str(replay_bundle))
+    monkeypatch.setenv("RIPEYE_ADMIN_TOKEN", "ai2-replay-test")
+    get_settings.cache_clear()
+    try:
+        with TestClient(app, headers={"Authorization": "Bearer ai2-replay-test"}) as client:
+            yield client
+    finally:
+        get_settings.cache_clear()
+
+
+@dataclass(frozen=True, slots=True)
+class ExpectedReplay:
+    scene_id: str
+    captured_at: str
+    source: str
+    assessment: str
+    people: int
+
+
+@pytest.mark.parametrize(
+    "expected",
+    [
+        ExpectedReplay("candidate", "2019-06-07T09:02:48+09:00", "MODEL_OUTPUT", "REVIEW_FIRST", 1),
+        ExpectedReplay("empty", "2019-06-07T09:02:51+09:00", "MODEL_OUTPUT", "RIP_SUSPECTED", 0),
+        ExpectedReplay(
+            "unavailable", "2019-06-07T09:02:54+09:00", "UNAVAILABLE", "UNASSESSABLE", 0
+        ),
+    ],
+    ids=["candidate", "zero-detections", "unavailable"],
+)
+def test_exported_scene_reaches_admin_snapshot_detail_and_media(
+    replay_client: TestClient, replay_bundle: Path, expected: ExpectedReplay
+) -> None:
+    selected = replay_client.post("/demo/api/admin/scene", json={"sceneId": expected.scene_id})
+    assert selected.status_code == 200, selected.text
+
+    snapshot = replay_client.get("/demo/api/admin/zones")
+    detail = replay_client.get("/demo/api/admin/zones/7")
+    assert snapshot.status_code == detail.status_code == 200
+    assert snapshot.json()["inputMode"] == "혼합"
+    assert snapshot.json()["dataAt"] == expected.captured_at
+    zone = next(item for item in snapshot.json()["zones"] if item["zoneId"] == "7")
+    body = detail.json()
+    assert zone["assessment"] == body["assessment"] == expected.assessment
+    assert (
+        zone["analysis"]
+        == body["analysis"]
+        == {
+            "ripSource": "SIMULATED",
+            "peopleSource": expected.source,
+            "ripBoxes": 1,
+            "people": expected.people,
+            "peopleInRip": expected.people,
+        }
+    )
+    assert zone["request"] is None
+    scene = body["scene"]
+    filename = f"{expected.scene_id}.png"
+    assert (scene["sceneId"], scene["cameraId"], scene["zoneId"], scene["mediaPath"]) == (
+        expected.scene_id,
         "CAM7",
         "7",
-        "2019-06-07T09:02:48+09:00",
+        filename,
     )
-    assert scene.assessment == "REVIEW_FIRST"
-    assert scene.people.detections[0].model_dump() == {
-        "bbox": [0.4, 0.4, 0.6, 0.6],
-        "score": 0.87,
-        "inWater": True,
-        "dwellSeconds": None,
-    }
-    assert loaded.scenes["empty"].people.source == "MODEL_OUTPUT"
-    assert loaded.scenes["empty"].assessment == "RIP_SUSPECTED"
-    assert loaded.scenes["unavailable"].people.source == "UNAVAILABLE"
-    assert loaded.scenes["unavailable"].assessment == "UNASSESSABLE"
+    detections = scene["people"]["detections"]
+    assert len(detections) == expected.people
+    if expected.people:
+        assert detections == [
+            {
+                "bbox": [0.4, 0.4, 0.6, 0.6],
+                "score": 0.87,
+                "inWater": True,
+                "dwellSeconds": None,
+            }
+        ]
+    media = replay_client.get(f"/demo/api/admin/media/{filename}")
+    assert media.status_code == 200
+    assert media.content == (replay_bundle.parent / "assets" / filename).read_bytes()
 
 
 @pytest.mark.parametrize(
