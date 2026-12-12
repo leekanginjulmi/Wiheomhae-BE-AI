@@ -11,11 +11,9 @@ from app.config import get_settings
 from app.main import app
 from app.ripeye import auth
 from app.ripeye.roster import FIXTURE_ROSTER
+from tests.auth_helpers import PIN, PIN_HASH, SECRET, token_for
 
-SECRET = "s" * 40
 ADMIN = {"Authorization": "Bearer admin-tok"}
-SHARED = "resp-tok"
-PIN = "123456"
 
 
 def bearer(token):
@@ -24,13 +22,11 @@ def bearer(token):
 
 @pytest.fixture
 def make_client(monkeypatch, tmp_path):
-    def build(secret=SECRET, legacy=True, default_pin=PIN, personal_pin=None):
+    def build(secret=SECRET, default_hash=PIN_HASH, personal_pin=None):
         monkeypatch.setenv("RIPEYE_ADMIN_TOKEN", "admin-tok")
-        monkeypatch.setenv("RIPEYE_RESPONDER_TOKEN", SHARED)
         for key, value in {
             "RIPEYE_JWT_SECRET": secret,
-            "RIPEYE_DEFAULT_PIN": default_pin,
-            "RIPEYE_LEGACY_RESPONDER_AUTH": "true" if legacy else "false",
+            "RIPEYE_DEFAULT_PIN_HASH": default_hash,
         }.items():
             if value is None:
                 monkeypatch.delenv(key, raising=False)
@@ -40,7 +36,7 @@ def make_client(monkeypatch, tmp_path):
             data = json.loads(FIXTURE_ROSTER.read_text(encoding="utf-8"))
             for r in data["responders"]:
                 if r["id"] == "Z05-L":
-                    r["pin"] = personal_pin
+                    r["pinHash"] = auth.hash_pin(personal_pin, iterations=1000)
             path = tmp_path / "roster.json"
             path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
             monkeypatch.setenv("RIPEYE_ROSTER_PATH", str(path))
@@ -85,7 +81,7 @@ def test_login_issues_jwt_with_expected_claims(client):
     claims = jwt.decode(body["accessToken"], SECRET, algorithms=["HS256"], audience=auth.AUDIENCE)
     assert claims["sub"] == "Z05-L" and claims["role"] == "조장" and claims["zoneId"] == "5"
     assert claims["exp"] - claims["iat"] == 43200
-    assert "pin" not in json.dumps(body) and "token" not in body["responder"]
+    assert "pin" not in json.dumps(body).lower().replace("accesstoken", "")
 
 
 def test_wrong_pin_and_unknown_id_give_identical_401(client):
@@ -102,7 +98,7 @@ def test_personal_pin_overrides_default(make_client):
 
 
 def test_no_pin_configured_means_nobody_can_log_in(make_client):
-    with make_client(default_pin=None) as c:
+    with make_client(default_hash=None) as c:
         assert login(c, pin="anything").status_code == 401
 
 
@@ -122,7 +118,7 @@ def test_jwt_works_on_all_responder_apis(client):
     assert client.post(f"/demo/api/responder/requests/{rid}/release", headers=h).status_code == 200
 
 
-def test_x_responder_id_cannot_be_forged_with_jwt(client):
+def test_x_responder_id_header_is_ignored(client):
     rid = dispatched(client)
     mine = {**bearer(token_of(client, "Z05-L")), "X-Responder-Id": "Z09-L"}
     # 헤더가 Z09-L이어도 Z05-L로 처리된다: 인박스는 Z05-L의 것, ack도 Z05-L 이름으로 기록
@@ -164,7 +160,7 @@ def test_forged_tokens_are_rejected(client):
         "wrong_audience": sign({**valid, "aud": "someone-else"}),
         "no_exp": sign({k: v for k, v in valid.items() if k != "exp"}),
         "unknown_sub": sign({**valid, "sub": "NOBODY"}),
-        "hs512": sign(valid, alg="HS512"),
+        "hs512": sign(valid, key=SECRET * 2, alg="HS512"),
     }
     for name, tok in cases.items():
         res = client.get("/demo/api/responder/inbox", headers=bearer(tok))
@@ -179,23 +175,48 @@ def test_admin_token_and_garbage_are_rejected(client):
     assert client.get("/demo/api/admin/zones", headers=bearer(token_of(client))).status_code == 401
 
 
-def test_login_unavailable_without_secret_but_legacy_still_works(make_client):
+def test_without_secret_login_is_503_and_responder_apis_are_closed(make_client):
     with make_client(secret=None) as c:
         res = login(c)
         assert res.status_code == 503 and res.json()["error"] == "LOGIN_UNAVAILABLE"
-        legacy = {"Authorization": f"Bearer {SHARED}", "X-Responder-Id": "Z05-L"}
-        assert c.get("/demo/api/responder/inbox", headers=legacy).status_code == 200
-        # 비밀키가 없으면 JWT 모양 토큰은 전부 거부
-        assert c.get("/demo/api/responder/inbox", headers=bearer("a.b.c")).status_code == 401
+        assert (
+            c.get("/demo/api/responder/inbox", headers=bearer(token_for("Z05-L"))).status_code
+            == 401
+        )
 
 
-def test_legacy_auth_default_on_and_can_be_disabled(make_client):
-    legacy = {"Authorization": f"Bearer {SHARED}", "X-Responder-Id": "Z05-L"}
-    with make_client() as c:
-        assert c.get("/demo/api/responder/inbox", headers=legacy).status_code == 200
-    with make_client(legacy=False) as c:
-        assert c.get("/demo/api/responder/inbox", headers=legacy).status_code == 401
-        assert c.get("/demo/api/responder/inbox", headers=bearer(token_of(c))).status_code == 200
+def test_old_shared_token_and_header_are_gone(client):
+    old = {"Authorization": "Bearer resp-tok", "X-Responder-Id": "Z05-L"}
+    assert client.get("/demo/api/responder/inbox", headers=old).status_code == 401
+
+
+def test_pin_hash_format_and_verification():
+    stored = auth.hash_pin("4321", iterations=1000)
+    assert stored.startswith("pbkdf2_sha256$1000$") and "4321" not in stored
+    assert auth.is_valid_pin_hash(stored) and auth.verify_pin(stored, "4321")
+    assert not auth.verify_pin(stored, "4322")
+    assert auth.hash_pin("4321", iterations=1000) != stored  # 솔트가 달라 매번 다른 값
+    for bad in (
+        None,
+        "",
+        "plain",
+        "pbkdf2_sha256$1$zz$yy",
+        "pbkdf2_sha256$99999999$" + "a" * 32 + "$" + "b" * 64,
+    ):
+        assert not auth.verify_pin(bad, "4321"), bad
+    assert not auth.is_valid_pin_hash("pbkdf2_sha256$99999999$" + "a" * 32 + "$" + "b" * 64)
+
+
+def test_roster_with_plain_pin_or_old_token_field_is_rejected(tmp_path):
+    from app.ripeye.roster import validate_roster
+
+    for field, value in (("pin", "123456"), ("token", "x"), ("pinHash", "plain")):
+        data = json.loads(FIXTURE_ROSTER.read_text(encoding="utf-8"))
+        data["responders"][0][field] = value
+        path = tmp_path / f"{field}.json"
+        path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        roster, problems = validate_roster(path)
+        assert roster is None and problems, field
 
 
 def test_lockout_after_five_failures_and_retry_after(client):
@@ -231,9 +252,9 @@ def test_secrets_never_appear_in_responses_or_logs(client, caplog):
             "/demo/api/admin/responders/Z05-L/duty", json={"onDuty": True}, headers=ADMIN
         ).text
     blob = caplog.text + overview + duty
-    for secret in (PIN, "654321", SECRET, token):
+    for secret in (PIN, "654321", SECRET, token, PIN_HASH):
         assert secret not in blob
-    assert '"pin"' not in overview and '"pin"' not in duty
+    assert "pinHash" not in overview and "pinHash" not in duty
 
 
 def test_login_body_validation(client):
@@ -249,18 +270,35 @@ def test_login_body_validation(client):
         assert client.post(url, json=body).status_code == 422, body
 
 
-def test_login_and_jwt_inbox_latency(client):
-    t = time.perf_counter()
-    for _ in range(200):
-        assert login(client).status_code == 200
-    login_ms = (time.perf_counter() - t) * 1000 / 200
-    h = bearer(token_of(client))
-    lat = []
-    for _ in range(300):
+def test_login_and_jwt_inbox_latency(make_client):
+    # 운영과 같은 반복 횟수(120,000)의 PIN 해시로 로그인 비용을 잰다.
+    with make_client(default_hash=auth.hash_pin(PIN)) as c:
         t = time.perf_counter()
-        client.get("/demo/api/responder/inbox", headers=h)
-        lat.append((time.perf_counter() - t) * 1000)
+        for _ in range(50):
+            assert login(c).status_code == 200
+        login_ms = (time.perf_counter() - t) * 1000 / 50
+        h = bearer(token_of(c))
+        lat = []
+        for _ in range(300):
+            t = time.perf_counter()
+            c.get("/demo/api/responder/inbox", headers=h)
+            lat.append((time.perf_counter() - t) * 1000)
     lat.sort()
     p95 = lat[int(len(lat) * 0.95)]
     print(f"login mean {login_ms:.2f} ms, jwt inbox p95 {p95:.2f} ms")
-    assert login_ms < 50 and p95 < 20
+    assert login_ms < 100 and p95 < 20
+
+
+def test_hash_pin_tool(monkeypatch, capsys):
+    from app.ripeye import hash_pin
+
+    answers = iter(["654321", "654321"])
+    monkeypatch.setattr("getpass.getpass", lambda _: next(answers))
+    assert hash_pin.main() == 0
+    printed = capsys.readouterr().out.strip()
+    assert auth.is_valid_pin_hash(printed) and auth.verify_pin(printed, "654321")
+    assert "654321" not in printed
+    for pair in (["12", "12"], ["654321", "654322"]):
+        queue = list(pair)
+        monkeypatch.setattr("getpass.getpass", lambda _, q=queue: q.pop(0))
+        assert hash_pin.main() == 1

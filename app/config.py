@@ -15,16 +15,13 @@ class Settings(BaseSettings):
     # 파도눈(RipEye) 시연 API
     ripeye_admin_token: str | None = None
     ripeye_bundle_path: str | None = None
-    # 담당자 단말(호출 확인·해제)용 공용 토큰과 명단. 관리자 토큰과는 별개다.
-    ripeye_responder_token: str | None = None
+    # 담당자 명단. 담당자 인증은 로그인 JWT만 쓴다(공용 토큰 없음).
     ripeye_roster_path: str | None = None
-    # 담당자 로그인(JWT). 비밀키가 없으면 로그인은 503이고 기존 공용 토큰 방식만 쓴다.
+    # 담당자 로그인(JWT). 비밀키가 없으면 담당자 API는 모두 401, 로그인은 503이다.
     ripeye_jwt_secret: str | None = None
     ripeye_jwt_ttl_seconds: int = Field(default=43200, gt=0)
-    # 명단에 pin이 없는 담당자에게 쓰는 시연용 기본 PIN(선택). 운영에서는 쓰지 않는다.
-    ripeye_default_pin: str | None = None
-    # 전환 기간 동안 공용 토큰 + X-Responder-Id 방식을 함께 허용한다.
-    ripeye_legacy_responder_auth: bool = True
+    # 명단에 pinHash가 없는 담당자에게 적용하는 PIN 해시(선택). 해시는 hash_pin 도구로 만든다.
+    ripeye_default_pin_hash: str | None = None
     ripeye_calibration_path: str | None = None
     # 호출 후 확인이 없을 때 다음 단계로 넘기기까지의 초(구역 담당 → 인접 조장 → 통제소)
     ripeye_escalation_seconds: float = Field(default=20.0, gt=0)

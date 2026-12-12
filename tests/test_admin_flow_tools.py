@@ -12,7 +12,9 @@ from app.ripeye.load_poll import run
 from app.ripeye.verify_http import main as verify_main
 
 ADMIN = "adm-tok"
-RESP = "resp-tok"
+from tests.auth_helpers import PIN  # noqa: E402
+
+RESP = PIN
 
 
 def free_port() -> int:
@@ -25,7 +27,6 @@ def free_port() -> int:
 def server(monkeypatch):
     """에스컬레이션 단계를 2초로 줄인 실제 uvicorn 서버(매번 초기 상태)."""
     monkeypatch.setenv("RIPEYE_ADMIN_TOKEN", ADMIN)
-    monkeypatch.setenv("RIPEYE_RESPONDER_TOKEN", RESP)
     monkeypatch.setenv("RIPEYE_ESCALATION_SECONDS", "2")
     monkeypatch.delenv("RIPEYE_BUNDLE_PATH", raising=False)
     monkeypatch.delenv("RIPEYE_ROSTER_PATH", raising=False)
@@ -47,7 +48,7 @@ def server(monkeypatch):
 
 def admin_args(base, **kw):
     args = ["--base-url", base, "--token", kw.get("token", ADMIN), "--flow", "admin",
-            "--responder-token", kw.get("resp", RESP), "--escalation-seconds", "2"]  # fmt: skip
+            "--responder-pin", kw.get("resp", RESP), "--escalation-seconds", "2"]  # fmt: skip
     return args
 
 
@@ -65,7 +66,7 @@ def test_admin_flow_passes_within_10_seconds(server, tmp_path, capsys):
 
 
 def test_admin_flow_fails_on_wrong_responder_token_and_skips_rest(server, capsys):
-    code = verify_main(admin_args(server, resp="bad"))
+    code = verify_main(admin_args(server, resp="000000"))
     text = capsys.readouterr().out
     assert code == 1 and "FAIL" in text and "SKIP" in text
     assert "5/15 PASS" in text  # 호출·스냅샷 반영까지 통과, 담당자 인박스에서 실패
@@ -82,7 +83,7 @@ def test_admin_flow_requires_responder_token(capsys):
     with pytest.raises(SystemExit) as e:
         verify_main(["--flow", "admin", "--token", ADMIN])
     assert e.value.code == 2
-    assert "--responder-token" in capsys.readouterr().err
+    assert "--responder-pin" in capsys.readouterr().err
 
 
 def test_legacy_flow_unchanged(server, capsys):

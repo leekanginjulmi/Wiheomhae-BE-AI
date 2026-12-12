@@ -9,6 +9,7 @@ from app.config import get_settings
 from app.main import app
 from app.ripeye.bundle import FIXTURE_BUNDLE, validate_file
 from app.ripeye.geo import Homography, load_calibration
+from tests.auth_helpers import rh
 
 TOKEN = "geo-token"
 AUTH = {"Authorization": f"Bearer {TOKEN}"}
@@ -145,7 +146,6 @@ def client(tmp_path, monkeypatch):
     path, _ = make_bundle(tmp_path)
     cal = write_calibration(tmp_path, {"5": cal_zone()})
     monkeypatch.setenv("RIPEYE_ADMIN_TOKEN", TOKEN)
-    monkeypatch.setenv("RIPEYE_RESPONDER_TOKEN", "r")
     monkeypatch.setenv("RIPEYE_BUNDLE_PATH", str(path))
     monkeypatch.setenv("RIPEYE_CALIBRATION_PATH", cal)
     get_settings.cache_clear()
@@ -187,8 +187,7 @@ def test_calibration_endpoint_and_auth(client):
         "zones": [{"zoneId": "5", "unit": "m"}]
     }
     assert client.get("/demo/api/admin/calibration").status_code == 401
-    responder = {"Authorization": "Bearer r", "X-Responder-Id": "Z05-L"}
-    assert client.get("/demo/api/admin/calibration", headers=responder).status_code == 401
+    assert client.get("/demo/api/admin/calibration", headers=rh("Z05-L")).status_code == 401
 
 
 def test_server_without_calibration_file_is_unchanged(tmp_path, monkeypatch):

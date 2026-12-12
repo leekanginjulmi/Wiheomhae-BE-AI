@@ -240,7 +240,6 @@ def test_ticker_survives_tick_errors(monkeypatch, caplog):
 
 def test_server_uses_configured_seconds_and_shuts_down(monkeypatch):
     monkeypatch.setenv("RIPEYE_ADMIN_TOKEN", "a")
-    monkeypatch.setenv("RIPEYE_RESPONDER_TOKEN", "r")
     monkeypatch.setenv("RIPEYE_ESCALATION_SECONDS", "0.2")
     get_settings.cache_clear()
     admin = {"Authorization": "Bearer a"}

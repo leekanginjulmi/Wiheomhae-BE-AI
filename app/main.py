@@ -9,6 +9,7 @@ from fastapi import FastAPI
 
 from app.api import health
 from app.config import get_settings
+from app.ripeye import auth
 from app.ripeye import router as ripeye_router
 from app.ripeye import web as ripeye_web
 from app.ripeye.auth import LoginGuard
@@ -38,14 +39,17 @@ async def lifespan(app: FastAPI):
     settings = get_settings()
     if not settings.ripeye_admin_token:
         log.error("RIPEYE_ADMIN_TOKEN is not set: all admin endpoints will return 401")
-    if not settings.ripeye_responder_token:
-        log.error("RIPEYE_RESPONDER_TOKEN is not set: responder endpoints will return 401")
     if not settings.ripeye_jwt_secret:
-        log.warning("RIPEYE_JWT_SECRET is not set: POST /demo/api/responder/login returns 503")
+        log.error(
+            "RIPEYE_JWT_SECRET is not set: responder login returns 503 and responder APIs 401"
+        )
     elif len(settings.ripeye_jwt_secret) < 32:
         log.warning("RIPEYE_JWT_SECRET is shorter than 32 characters")
-    if not settings.ripeye_legacy_responder_auth:
-        log.info("legacy responder auth (shared token + X-Responder-Id) is disabled")
+    default_hash = settings.ripeye_default_pin_hash
+    if default_hash and not auth.is_valid_pin_hash(default_hash):
+        log.error(
+            "RIPEYE_DEFAULT_PIN_HASH has an invalid format (use python -m app.ripeye.hash_pin)"
+        )
     workers = os.environ.get("WEB_CONCURRENCY", "1")
     if workers != "1":
         log.warning(

@@ -49,46 +49,21 @@ def require_admin(authorization: Annotated[str | None, Header()] = None) -> None
 def require_responder(
     request: Request,
     authorization: Annotated[str | None, Header()] = None,
-    x_responder_id: Annotated[str | None, Header()] = None,
 ) -> str:
-    """담당자 인증.
+    """담당자 인증: 로그인으로 받은 Bearer JWT만 허용한다. 담당자는 토큰의 sub로 확정된다.
 
-    1) Bearer JWT: sub로 담당자를 확정한다. X-Responder-Id는 무시한다(위조 불가).
-    2) 전환 기간: 공용(또는 담당자별) 토큰 + X-Responder-Id.
-       RIPEYE_LEGACY_RESPONDER_AUTH=false로 끈다.
-    관리자 토큰으로는 어느 쪽도 통과하지 못한다.
+    관리자 토큰, 공용 토큰, X-Responder-Id 헤더로는 통과하지 못한다.
     """
     state: RipeyeState = request.app.state.ripeye
-    settings = get_settings()
+    secret = get_settings().ripeye_jwt_secret
     scheme, _, supplied = (authorization or "").partition(" ")
-    bearer = supplied if scheme.lower() == "bearer" else ""
-
-    def deny() -> ApiError:
+    sub = None
+    if secret and scheme.lower() == "bearer" and auth.looks_like_jwt(supplied):
+        sub = auth.verify_token(secret, supplied)
+    if sub is None or state.roster is None or sub not in state.roster.responders:
         auth_log.warning(log, "401 responder auth failed", "401 responder auth failed")
-        return ApiError(401, "UNAUTHORIZED", "missing or invalid responder token")
-
-    if bearer and auth.looks_like_jwt(bearer):
-        sub = (
-            auth.verify_token(settings.ripeye_jwt_secret, bearer)
-            if settings.ripeye_jwt_secret
-            else None
-        )
-        if sub is None or state.roster is None or sub not in state.roster.responders:
-            raise deny()
-        return sub
-
-    if not settings.ripeye_legacy_responder_auth:
-        raise deny()
-    responder = state.roster.responders.get(x_responder_id or "") if state.roster else None
-    expected = (responder.token if responder and responder.token else None) or (
-        settings.ripeye_responder_token
-    )
-    ok = bool(expected and bearer and secrets.compare_digest(bearer.encode(), expected.encode()))
-    if not ok:
-        raise deny()
-    if responder is None:
-        raise ApiError(404, "RESPONDER_NOT_FOUND", "unknown X-Responder-Id")
-    return responder.id
+        raise ApiError(401, "UNAUTHORIZED", "missing or invalid responder token")
+    return sub
 
 
 Responder = Annotated[str, Depends(require_responder)]
@@ -271,7 +246,7 @@ def set_duty(responder_id: str, body: DutyBody, state: State, response: Response
         raise ApiError(404, "RESPONDER_NOT_FOUND", f"unknown responder: {responder_id}") from None
     if changed:
         log.info("duty %s: %s -> %s", responder_id, not body.onDuty, body.onDuty)
-    return responder.model_dump(exclude={"token", "pin"})
+    return responder.model_dump(exclude={"pinHash"})
 
 
 class AdminReleaseBody(BaseModel):
@@ -362,8 +337,8 @@ def responder_login(body: LoginBody, request: Request, response: Response) -> di
             headers={"Retry-After": str(int(wait) + 1)},
         )
     responder = state.roster.responders.get(body.responderId) if state.roster else None
-    expected = (responder.pin or settings.ripeye_default_pin) if responder else None
-    if responder is None or not auth.check_pin(expected, body.pin):
+    stored = (responder.pinHash or settings.ripeye_default_pin_hash) if responder else None
+    if responder is None or not auth.verify_pin(stored, body.pin):
         if responder is not None:
             guard.failed(responder.id)
         auth_log.warning(log, "401 responder login failed", "401 responder login failed")
@@ -375,7 +350,7 @@ def responder_login(body: LoginBody, request: Request, response: Response) -> di
     return {
         "accessToken": token,
         "expiresAt": iso(expires),
-        "responder": responder.model_dump(exclude={"token", "pin", "onDuty"}),
+        "responder": responder.model_dump(exclude={"pinHash", "onDuty"}),
     }
 
 
