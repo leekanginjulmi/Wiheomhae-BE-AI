@@ -7,16 +7,16 @@ services:
       - path: .env
         required: false
     environment:
-      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-julmi}:${POSTGRES_PASSWORD:-julmi}@db:5432/${POSTGRES_DB:-julmi}
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-wiheomhae}:${POSTGRES_PASSWORD:-wiheomhae}@db:5432/${POSTGRES_DB:-wiheomhae}
 
   db:
     # /demo API는 DB를 쓰지 않으므로 선택 실행: docker compose --profile db up
     profiles: ["db"]
     image: postgres:17-alpine
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:-julmi}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-julmi}
-      POSTGRES_DB: ${POSTGRES_DB:-julmi}
+      POSTGRES_USER: ${POSTGRES_USER:-wiheomhae}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-wiheomhae}
+      POSTGRES_DB: ${POSTGRES_DB:-wiheomhae}
     ports:
       - "${DB_PORT:-5432}:5432"
     volumes:

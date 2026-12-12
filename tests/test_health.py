@@ -65,3 +65,20 @@ def test_demo_api_does_not_touch_the_database():
             assert c.get("/demo/api/public/zones/A").status_code == 200
     finally:
         app.dependency_overrides.clear()
+
+
+def test_app_title_uses_project_name():
+    assert app.title == "Wiheomhae-BE-AI"
+    assert client.get("/openapi.json").json()["info"]["title"] == "Wiheomhae-BE-AI"
+
+
+def test_openapi_has_unique_operation_ids_and_no_warnings():
+    import warnings
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        app.openapi_schema = None  # 캐시를 비워 문서를 다시 만든다
+        spec = app.openapi()
+    ids = [op["operationId"] for item in spec["paths"].values() for op in item.values()]
+    assert len(ids) == len(set(ids))
+    assert "head" not in spec["paths"]["/demo/health"]

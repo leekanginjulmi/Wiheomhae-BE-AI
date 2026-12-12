@@ -6,10 +6,10 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
-    app_name: str = "JULMI-BE-AI"
+    app_name: str = "Wiheomhae-BE-AI"
     environment: str = "local"
     debug: bool = False
-    database_url: str = "postgresql+psycopg://julmi:julmi@localhost:5432/julmi"
+    database_url: str = "postgresql+psycopg://wiheomhae:wiheomhae@localhost:5432/wiheomhae"
 
     # 파도눈(RipEye) 시연 API
     ripeye_admin_token: str | None = None
