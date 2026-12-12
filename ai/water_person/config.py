@@ -23,3 +23,6 @@ class InferenceConfig:
             raise ValueError("NMS IoU must be within (0, 1)")
         if not self.device.strip():
             raise ValueError("device must not be blank")
+
+
+DEFAULT_CONFIG = InferenceConfig()
