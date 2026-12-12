@@ -8,6 +8,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr
 
 from app.config import get_settings
+from app.ripeye import admin_view
 from app.ripeye.errors import ApiError
 from app.ripeye.logthrottle import WindowThrottle
 from app.ripeye.state import ZONES, RipeyeState
@@ -87,6 +88,20 @@ def get_scene(state: State) -> dict[str, Any]:
 @router.post("/api/admin/scene", dependencies=[Admin])
 def select_scene(body: SceneSelect, state: State) -> dict[str, Any]:
     return {"scene": state.select_scene(body.sceneId).model_dump()}
+
+
+@router.get("/api/admin/zones", dependencies=[Admin])
+def admin_zones(state: State, response: Response) -> dict[str, Any]:
+    response.headers["Cache-Control"] = "no-store"
+    return admin_view.snapshot(state)
+
+
+@router.get("/api/admin/zones/{zone_id}", dependencies=[Admin])
+def admin_zone(
+    zone: Annotated[str, Depends(get_zone)], state: State, response: Response
+) -> dict[str, Any]:
+    response.headers["Cache-Control"] = "no-store"
+    return admin_view.detail(state, zone)
 
 
 @router.get("/api/admin/media/{filename}", dependencies=[Admin])

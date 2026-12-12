@@ -99,6 +99,10 @@ class RipeyeState:
             currentStatus=z.status,
         )
 
+    # 확인 요청 요약 (요청 기능이 연결되기 전에는 없음) ---------------------
+    def request_summary(self, zone_id: str) -> dict[str, Any] | None:
+        return None
+
     # 장면 --------------------------------------------------------------
     def current_scene(self) -> Scene | None:
         with self._lock:
