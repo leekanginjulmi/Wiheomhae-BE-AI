@@ -1,17 +1,27 @@
 """메모리 상태 (명세 §3.2, §3.6, §7). 단일 프로세스·--workers 1 전제."""
 
 import threading
+import uuid
+from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
 from app.ripeye.bundle import LoadedBundle, Scene
 from app.ripeye.errors import ApiError
 
-ZONES = ("A", "B")
+# 기존 시연 구역 A·B에 해운대 15구역("1"~"15")을 더한다. 각 구역은 독립 상태다.
+NUMBERED_ZONES = tuple(str(i) for i in range(1, 16))
+ZONES = ("A", "B", *NUMBERED_ZONES)
+
+Clock = Callable[[], datetime]
 
 
-def _now() -> str:
-    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+def utc_now() -> datetime:
+    return datetime.now(UTC)
+
+
+def iso(moment: datetime) -> str:
+    return moment.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 class _Zone:
@@ -23,8 +33,12 @@ class _Zone:
 
 
 class RipeyeState:
-    def __init__(self, bundle: LoadedBundle | None) -> None:
+    def __init__(self, bundle: LoadedBundle | None, clock: Clock = utc_now) -> None:
         self.bundle = bundle
+        self.clock = clock
+        # 부팅마다 새 값: 프론트가 서버 재시작(상태 초기화)을 알아채는 데 쓴다.
+        self.instance_id = uuid.uuid4().hex
+        self.started_at = iso(clock())
         self._lock = threading.Lock()
         self._zones = {z: _Zone() for z in ZONES}
         self._scene_id: str | None = None
@@ -72,7 +86,7 @@ class RipeyeState:
             else:
                 z.status, z.message = "LIFTED", f"{zone_id}구역 통제 해제"
             z.version += 1
-            z.confirmed_at = _now()
+            z.confirmed_at = iso(self.clock())
             return self._public_locked(zone_id)
 
     @staticmethod

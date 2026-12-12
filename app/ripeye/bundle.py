@@ -10,7 +10,9 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 
 log = logging.getLogger("ripeye.bundle")
 
-ZoneId = Literal["A", "B"]
+ZoneId = Literal[
+    "A", "B", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15"
+]
 Source = Literal["MODEL_OUTPUT", "SIMULATED", "UNAVAILABLE"]
 Assessment = Literal["UNASSESSABLE", "REVIEW_FIRST", "RIP_SUSPECTED", "NO_SIGNAL"]
 

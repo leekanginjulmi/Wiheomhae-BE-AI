@@ -27,7 +27,9 @@ def closure(client, zone, action, version, headers=AUTH):
 
 
 def test_health(client):
-    assert client.get("/demo/health").json() == {"status": "ok"}
+    body = client.get("/demo/health").json()
+    assert body["status"] == "ok"
+    assert set(body) == {"status", "instanceId", "startedAt"}
 
 
 def test_public_initial_state(client):
