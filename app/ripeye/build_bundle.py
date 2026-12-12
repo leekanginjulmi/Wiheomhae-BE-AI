@@ -1,10 +1,13 @@
 """AI 결과(manifest·rip·people)를 bundle.v1.json과 assets/로 조립한다 (명세 §4, §5).
 
 uv run python -m app.ripeye.build_bundle --manifest manifest.v1.json \
-    --rip rip-results.v1.json --people people-results.v1.json --out out/ [--zone-map S01=A,S02=B]
+    --rip rip-results.v1.json --people people-results.v1.json --out out/ [--zone-map S01=A,S02=B] \
+    [--interval 3] [--no-playbacks]
 
 입력은 모두 schemaVersion 1. 결과가 없는 프레임은 그 그룹을 UNAVAILABLE로 두어
 UNASSESSABLE이 된다.
+구역마다 장면이 2개 이상이면 playbacks를 만든다: capturedAt(촬영 시각) 오름차순,
+capturedAt이 없는 장면은 뒤에 매니페스트 순서대로 붙는다. 표시 간격은 --interval(기본 3초).
 조립한 번들은 서버와 같은 검사(validate_file)를 통과해야만 저장한다.
 """
 
@@ -13,6 +16,7 @@ import json
 import shutil
 import sys
 import tempfile
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
 
@@ -115,6 +119,41 @@ def _index[R: (RipResult, PeopleResult)](
     return out
 
 
+def _captured_key(value: str | None, sid: str, errors: list[str]) -> datetime | None:
+    if value is None:
+        return None
+    try:
+        t = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        errors.append(f"{sid}: capturedAt is not ISO 8601: {value}")
+        return None
+    return t if t.tzinfo else t.replace(tzinfo=UTC)  # 시간대 없으면 UTC로 비교
+
+
+def make_playbacks(
+    scenes: list[dict[str, Any]], interval: float, errors: list[str]
+) -> list[dict[str, Any]]:
+    """구역별 재생 순서. 장면이 2개 미만인 구역은 만들지 않는다."""
+    by_zone: dict[str, list[tuple[datetime | None, int, str]]] = {}
+    for i, sc in enumerate(scenes):
+        key = _captured_key(sc["capturedAt"], sc["sceneId"], errors)
+        by_zone.setdefault(sc["zoneId"], []).append((key, i, sc["sceneId"]))
+    out: list[dict[str, Any]] = []
+    for zone, items in by_zone.items():
+        if len(items) < 2:
+            continue
+        dated = sorted((x for x in items if x[0] is not None), key=lambda x: (x[0], x[1]))
+        undated = [x for x in items if x[0] is None]
+        out.append(
+            {
+                "zoneId": zone,
+                "intervalSeconds": interval,
+                "sceneIds": [x[2] for x in dated + undated],
+            }
+        )
+    return out
+
+
 def assemble(
     manifest_path: Path,
     rip_path: Path,
@@ -122,6 +161,8 @@ def assemble(
     out_dir: Path,
     zone_map: dict[str, str] | None = None,
     all_splits: bool = False,
+    interval: float = 3.0,
+    playbacks: bool = True,
 ) -> tuple[dict[str, Any] | None, list[str]]:
     """(번들 dict, []) 또는 (None, 위반 전체). 성공하면 out_dir에 저장한다."""
     errors: list[str] = []
@@ -189,10 +230,15 @@ def assemble(
             }
         )
 
+    if interval <= 0:
+        errors.append(f"interval must be > 0, got {interval}")
+    pbs = make_playbacks(scenes, interval, errors) if playbacks else []
     if errors:
         return None, errors
 
-    bundle = {"schemaVersion": 1, "scenes": scenes}
+    bundle: dict[str, Any] = {"schemaVersion": 1, "scenes": scenes}
+    if pbs:
+        bundle["playbacks"] = pbs
     # 서버와 같은 검사를 통과해야 저장한다: 임시 폴더에서 검사한 뒤 복사
     with tempfile.TemporaryDirectory() as tmp:
         stage = Path(tmp)
@@ -227,6 +273,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--out", required=True, type=Path)
     ap.add_argument("--zone-map", help="예: S01=A,S02=B (manifest에 zoneId가 없을 때)")
     ap.add_argument("--all-splits", action="store_true", help="DEMO 외 split도 포함")
+    ap.add_argument("--interval", type=float, default=3.0, help="재생 표시 간격(초), 기본 3")
+    ap.add_argument("--no-playbacks", action="store_true", help="재생 순서를 만들지 않는다")
     args = ap.parse_args(sys.argv[1:] if argv is None else argv)
 
     bundle, errors = assemble(
@@ -236,6 +284,8 @@ def main(argv: list[str] | None = None) -> int:
         args.out,
         _parse_zone_map(args.zone_map),
         args.all_splits,
+        args.interval,
+        not args.no_playbacks,
     )
     if bundle is None:
         print(f"FAIL build: {len(errors)} violations")
@@ -245,6 +295,7 @@ def main(argv: list[str] | None = None) -> int:
     from app.ripeye.check_bundle import main as check
 
     print(f"BUILT {args.out / 'bundle.v1.json'}: {len(bundle['scenes'])} scenes")
+    print(f"PLAYBACKS {len(bundle.get('playbacks', []))} zones")
     return check([str(args.out / "bundle.v1.json")])
 
 

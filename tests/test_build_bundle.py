@@ -220,3 +220,60 @@ def test_server_reads_built_bundle(work, monkeypatch):
         media = c.get("/demo/api/admin/media/s02.jpg", headers=auth)
         assert media.status_code == 200 and media.content.startswith(b"\xff\xd8fakejpeg")
     get_settings.cache_clear()
+
+
+def _times(m, stamps):
+    for f, t in zip(m["frames"], stamps, strict=True):
+        f["capturedAt"] = t
+
+
+def test_playbacks_sorted_by_captured_at(work, capsys):
+    tmp, write = work
+    m, r, p = mutate(
+        manifest=lambda m: _times(
+            m,
+            [
+                "2026-07-01T10:00:09+09:00",
+                "2026-07-01T10:00:00+09:00",
+                None,
+                "2026-07-01T00:30:00Z",  # UTC 00:30 = KST 09:30, 가장 이른 시각
+            ],
+        )
+    )
+    assert main(write(m, r, p)) == 0
+    assert "PLAYBACKS 1 zones" in capsys.readouterr().out
+    bundle = json.loads((tmp / "out" / "bundle.v1.json").read_text(encoding="utf-8"))
+    assert bundle["playbacks"] == [
+        {"zoneId": "A", "intervalSeconds": 3.0, "sceneIds": ["S04", "S02", "S01", "S03"]}
+    ]  # 날짜 있는 것 시각순, 없는 S03은 뒤
+
+
+def test_playbacks_per_zone_skip_single_and_options(work):
+    tmp, write = work
+
+    def zones(m):
+        m["frames"][2]["zoneId"] = "7"
+        m["frames"][3]["zoneId"] = "7"
+        m["frames"][2]["capturedAt"] = "2026-07-01T10:00:05+09:00"
+        m["frames"][3]["capturedAt"] = "2026-07-01T10:00:01+09:00"
+        m["frames"][1]["zoneId"] = "9"  # 장면 1개뿐인 구역 → 만들지 않음
+
+    m, r, p = mutate(manifest=zones)
+    args = write(m, r, p)
+    assert main([*args, "--interval", "2.5"]) == 0
+    got = json.loads((tmp / "out" / "bundle.v1.json").read_text(encoding="utf-8"))
+    pbs = {x["zoneId"]: x for x in got["playbacks"]}
+    assert set(pbs) == {"7"}
+    assert pbs["7"] == {"zoneId": "7", "intervalSeconds": 2.5, "sceneIds": ["S04", "S03"]}
+    assert main([*args, "--no-playbacks"]) == 0
+    got = json.loads((tmp / "out" / "bundle.v1.json").read_text(encoding="utf-8"))
+    assert "playbacks" not in got
+
+
+def test_playbacks_bad_inputs(work, capsys):
+    _, write = work
+    m, r, p = mutate(manifest=lambda m: m["frames"][0].update(capturedAt="어제"))
+    assert main(write(m, r, p)) == 1
+    assert "capturedAt is not ISO 8601: 어제" in capsys.readouterr().out
+    assert main([*write(), "--interval", "0"]) == 1
+    assert "interval must be > 0" in capsys.readouterr().out

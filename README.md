@@ -49,9 +49,10 @@ uv run python -m app.ripeye.check_bundle path/to/bundle.v1.json
 AI 결과(`manifest.v1.json`, `rip-results.v1.json`, `people-results.v1.json`)를 서버가 읽는 번들로 합친다. 서버와 같은 검사를 통과해야 저장된다.
 ```bash
 uv run python -m app.ripeye.build_bundle --manifest manifest.v1.json \
-  --rip rip-results.v1.json --people people-results.v1.json --out out/ [--zone-map S01=A,S02=B]
+  --rip rip-results.v1.json --people people-results.v1.json --out out/ [--zone-map S01=A,S02=B] [--interval 3] [--no-playbacks]
 ```
 - 기본은 `split=DEMO` 프레임만 사용(`--all-splits`로 전체), `sceneId`·`cameraId`가 같은 결과끼리 결합
+- 구역마다 장면이 2개 이상이면 `playbacks`를 만든다: `capturedAt` 오름차순(시간대 없으면 UTC로 비교), `capturedAt`이 없는 장면은 뒤에 매니페스트 순서. 표시 간격 `--interval`(기본 3초), `--no-playbacks`로 끈다
 - 결과가 없는 프레임은 `UNASSESSABLE`로 조립. `assessment`는 명세 §4 규칙으로 계산
 ### API 호출 검증과 부하 측정
 서버를 띄운 뒤(초기 상태) 명세 §6 시퀀스와 §7 폴링 부하를 확인한다.
