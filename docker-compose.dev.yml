@@ -1,6 +1,6 @@
 # 개발용: docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build
 services:
   api:
-    command: ["fastapi", "dev", "app/main.py", "--host", "0.0.0.0", "--port", "8000"]
+    command: ["fastapi", "dev", "app/main.py", "--host", "0.0.0.0", "--port", "8001"]
     volumes:
       - ./app:/app/app

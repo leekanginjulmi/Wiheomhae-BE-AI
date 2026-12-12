@@ -186,3 +186,27 @@ def test_concurrent_publish_has_single_winner(client):
         codes = list(pool.map(lambda _: closure(client, "B", "PUBLISH", 0).status_code, range(64)))
     assert codes.count(200) == 1 and codes.count(409) == 63
     assert client.get("/demo/api/public/zones/B").json()["closure"]["version"] == 1
+
+
+def test_warns_when_more_than_one_worker(monkeypatch, caplog):
+    import logging
+
+    monkeypatch.setenv("RIPEYE_ADMIN_TOKEN", TOKEN)
+    monkeypatch.setenv("WEB_CONCURRENCY", "4")
+    get_settings.cache_clear()
+    with caplog.at_level(logging.WARNING, logger="ripeye"), TestClient(app):
+        pass
+    get_settings.cache_clear()
+    assert "WEB_CONCURRENCY=4" in caplog.text
+
+
+def test_no_worker_warning_by_default(monkeypatch, caplog):
+    import logging
+
+    monkeypatch.setenv("RIPEYE_ADMIN_TOKEN", TOKEN)
+    monkeypatch.delenv("WEB_CONCURRENCY", raising=False)
+    get_settings.cache_clear()
+    with caplog.at_level(logging.WARNING, logger="ripeye"), TestClient(app):
+        pass
+    get_settings.cache_clear()
+    assert "WEB_CONCURRENCY" not in caplog.text
