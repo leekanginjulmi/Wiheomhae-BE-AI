@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "results": [
+    {
+      "sceneId": "GLORY-20190816-130445",
+      "cameraId": "GLORY",
+      "source": "MODEL_OUTPUT",
+      "detections": []
+    },
+    {
+      "sceneId": "GLORY-20190816-130539",
+      "cameraId": "GLORY",
+      "source": "MODEL_OUTPUT",
+      "detections": [
+        {
+          "bbox": [
+            0.8049813270568847,
+            0.6307961216679325,
+            0.8093388954798381,
+            0.6463838365342882
+          ],
+          "score": 0.3895637094974518,
+          "inWater": true,
+          "dwellSeconds": null
+        }
+      ]
+    },
+    {
+      "sceneId": "GLORY-20190816-130615",
+      "cameraId": "GLORY",
+      "source": "UNAVAILABLE",
+      "detections": []
+    }
+  ]
+}
