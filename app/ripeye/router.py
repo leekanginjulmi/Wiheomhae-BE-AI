@@ -60,12 +60,14 @@ class ClosureRequest(BaseModel):
     expectedVersion: StrictInt = Field(ge=0)
 
 
-@router.api_route("/health", methods=["GET", "HEAD"])
+@router.head("/health", include_in_schema=False)
+@router.get("/health")
 def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
-@router.api_route("/api/public/zones/{zone_id}", methods=["GET", "HEAD"])
+@router.head("/api/public/zones/{zone_id}", include_in_schema=False)
+@router.get("/api/public/zones/{zone_id}")
 def public_zone(
     zone: Annotated[str, Depends(get_zone)], state: State, response: Response
 ) -> dict[str, Any]:
