@@ -206,6 +206,8 @@ class RipeyeState:
                 self._playing[zone_id] = _Play(self.clock(), loop)
             else:
                 self._playing.pop(zone_id, None)
+        if action == "start":
+            self.requests.unblock_auto(zone_id)
         self.sync_playback()  # 시작 즉시 프레임 0에 요청 규칙 적용
         return next(e for e in self.playback_status() if e["zoneId"] == zone_id)
 
@@ -215,5 +217,6 @@ class RipeyeState:
                 raise ApiError(404, "SCENE_NOT_FOUND", f"unknown sceneId: {scene_id}")
             self._scene_id = scene_id
             scene = self.bundle.scenes[scene_id]
+        self.requests.unblock_auto(scene.zoneId)
         self.requests.auto_from_scene(scene)  # state 락 밖: 요청 장부는 자체 락을 쓴다
         return scene
