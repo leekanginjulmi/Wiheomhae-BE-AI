@@ -49,9 +49,11 @@ class RipeyeState:
         clock: Clock = utc_now,
         roster: Any = None,
         escalation_seconds: float = 20.0,
+        calibration: Any = None,
     ) -> None:
         self.bundle = bundle
         self.roster = roster  # app.ripeye.roster.Roster | None
+        self.calibration = calibration  # app.ripeye.geo.Calibration | None
         self.clock = clock
         # 부팅마다 새 값: 프론트가 서버 재시작(상태 초기화)을 알아채는 데 쓴다.
         self.instance_id = uuid.uuid4().hex

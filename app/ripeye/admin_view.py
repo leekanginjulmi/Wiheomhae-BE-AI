@@ -58,6 +58,8 @@ def detail(state: RipeyeState, zone_id: str) -> dict[str, Any]:
     mine = state.zone_scene(zone_id)
     entry = zone_entry(state, zone_id, mine)
     entry["scene"] = mine.model_dump() if mine else None
+    cal = state.calibration
+    entry["mapView"] = cal.map_view(zone_id, mine) if cal is not None else None
     entry["serverNow"] = iso(state.clock())
     entry["instanceId"] = state.instance_id
     return entry
