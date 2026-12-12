@@ -98,6 +98,8 @@ class RequestBook:
         self._lock = threading.Lock()
         self._items: dict[str, Request] = {}
         self._counter = 0
+        # 관리자가 강제 해제한 구역: 재생·장면을 새로 시작하기 전까지 자동 요청을 만들지 않는다.
+        self._auto_blocked: set[str] = set()
 
     def _now(self) -> str:
         return self._iso(self._clock())
@@ -170,6 +172,9 @@ class RequestBook:
         """확인 우선 판정 + 박스 안 입수자가 3초 이상 머물면 요청 생성(체류시간이 없으면 미충족)."""
         if scene.assessment != "REVIEW_FIRST":
             return None
+        with self._lock:
+            if scene.zoneId in self._auto_blocked:
+                return None
         boxes = [r.bbox for r in scene.rip.detections]
         qualifies = any(
             p.inWater is True
@@ -185,6 +190,11 @@ class RequestBook:
                 return self._create_locked(scene.zoneId, "person_in_rip", "system").request_id
             except ApiError:
                 return None  # 같은 구역에 이미 미해제 요청이 있음
+
+    def unblock_auto(self, zone_id: str) -> None:
+        """재생을 다시 시작하거나 장면을 새로 선택하면 자동 요청을 다시 허용한다."""
+        with self._lock:
+            self._auto_blocked.discard(zone_id)
 
     # 전이 --------------------------------------------------------------
     def transition(
@@ -284,6 +294,7 @@ class RequestBook:
             )
             req.version += 1
             req.status = "released"
+            self._auto_blocked.add(req.zone_id)
             req.events.append(
                 {
                     "at": req.released_at,
@@ -302,6 +313,12 @@ class RequestBook:
     def _add_recipients(self, req: Request, plan: list[tuple[int, str, str]]) -> None:
         """호출 시 단계별 수신자를 만든다. 1단계는 바로 전달(sent), 나머지는 대기(queued)."""
         now = self._now()
+        if plan:
+            # 근무자·인접 조장이 없는 구역(레거시 A·B)은 수신자가 있는 첫 단계로 바로 간다.
+            first = min(stage for stage, _, _ in plan)
+            if first > req.stage:
+                req.stage = first
+                req.events[-1]["stage"] = first
         for stage, responder_id, role in plan:
             active = stage <= req.stage
             req.recipients.append(
