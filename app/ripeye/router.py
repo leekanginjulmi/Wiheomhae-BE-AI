@@ -1,6 +1,7 @@
 import logging
 import mimetypes
 import secrets
+import unicodedata
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Header, Request, Response
@@ -26,6 +27,8 @@ log = logging.getLogger("ripeye.api")
 auth_log = WindowThrottle(limit=5, window_s=60.0)
 
 NO_STORE = {"Cache-Control": "no-store"}
+# 제어(Cc)·서식(Cf)·미할당(Cn)·사용자정의(Co)·서러게이트(Cs) 문자와 줄·문단 구분자(Zl, Zp)
+_FORBIDDEN_CATEGORIES = {"Cc", "Cf", "Cn", "Co", "Cs", "Zl", "Zp"}
 
 
 def get_state(request: Request) -> RipeyeState:
@@ -54,6 +57,8 @@ def require_responder(
     """담당자 인증: Bearer 토큰 + X-Responder-Id. 관리자 토큰으로는 통과하지 못한다."""
     state: RipeyeState = request.app.state.ripeye
     shared = get_settings().ripeye_responder_token
+    if shared and shared == get_settings().ripeye_admin_token:
+        shared = None  # 관리자 토큰과 같은 값은 담당자 인증에 쓰지 않는다
     scheme, _, supplied = (authorization or "").partition(" ")
     responder = state.roster.responders.get(x_responder_id or "") if state.roster else None
     expected = (responder.token if responder and responder.token else None) or shared
@@ -263,6 +268,9 @@ class AdminReleaseBody(BaseModel):
     @field_validator("reason")
     @classmethod
     def _not_blank(cls, v: str) -> str:
+        # 줄바꿈·NUL 같은 제어 문자는 로그 줄을 위조할 수 있어 거부한다.
+        if any(unicodedata.category(ch) in _FORBIDDEN_CATEGORIES for ch in v):
+            raise ValueError("reason must not contain control characters")
         if not v.strip():
             raise ValueError("reason must not be blank")
         return v.strip()

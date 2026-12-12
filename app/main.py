@@ -5,7 +5,7 @@ import os
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 
 from app.api import health
 from app.config import get_settings
@@ -39,6 +39,21 @@ async def lifespan(app: FastAPI):
         log.error("RIPEYE_ADMIN_TOKEN is not set: all admin endpoints will return 401")
     if not settings.ripeye_responder_token:
         log.error("RIPEYE_RESPONDER_TOKEN is not set: responder endpoints will return 401")
+    weak = {"change-me", "change-me-too", "changeme", "admin", "password", "test"}
+    for name, value in (
+        ("RIPEYE_ADMIN_TOKEN", settings.ripeye_admin_token),
+        ("RIPEYE_RESPONDER_TOKEN", settings.ripeye_responder_token),
+    ):
+        if value and value.lower() in weak:
+            log.error("%s uses a well-known placeholder value: replace it", name)
+    if (
+        settings.ripeye_responder_token
+        and settings.ripeye_responder_token == settings.ripeye_admin_token
+    ):
+        log.error(
+            "RIPEYE_RESPONDER_TOKEN equals RIPEYE_ADMIN_TOKEN: "
+            "the shared responder token is disabled until they differ"
+        )
     workers = os.environ.get("WEB_CONCURRENCY", "1")
     if workers != "1":
         log.warning(
@@ -73,6 +88,22 @@ settings = get_settings()
 
 app = FastAPI(title=settings.app_name, debug=settings.debug, lifespan=lifespan)
 register_error_handlers(app)
+
+SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "no-referrer",
+}
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    response = await call_next(request)
+    for key, value in SECURITY_HEADERS.items():
+        response.headers.setdefault(key, value)
+    return response
+
+
 app.include_router(health.router)
 app.include_router(ripeye_router.router)
 # 정적 화면은 API 경로 뒤에 등록해 /demo/api/*, /demo/health가 우선하도록 한다.
