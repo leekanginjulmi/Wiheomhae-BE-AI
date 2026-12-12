@@ -1,0 +1,100 @@
+"""메모리 상태 (명세 §3.2, §3.6, §7). 단일 프로세스·--workers 1 전제."""
+
+import threading
+from datetime import UTC, datetime
+from typing import Any
+
+from app.ripeye.bundle import LoadedBundle, Scene
+from app.ripeye.errors import ApiError
+
+ZONES = ("A", "B")
+
+
+def _now() -> str:
+    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+class _Zone:
+    def __init__(self) -> None:
+        self.status = "UNCONFIRMED"
+        self.version = 0
+        self.confirmed_at: str | None = None
+        self.message: str | None = None
+
+
+class RipeyeState:
+    def __init__(self, bundle: LoadedBundle | None) -> None:
+        self.bundle = bundle
+        self._lock = threading.Lock()
+        self._zones = {z: _Zone() for z in ZONES}
+        self._scene_id: str | None = None
+
+    # 공개 상태 ---------------------------------------------------------
+    def public(self, zone_id: str) -> dict[str, Any]:
+        with self._lock:
+            return self._public_locked(zone_id)
+
+    def _public_locked(self, zone_id: str) -> dict[str, Any]:
+        z = self._zones[zone_id]
+        return {
+            "demo": True,
+            "zoneId": zone_id,
+            "closure": {
+                "status": z.status,
+                "version": z.version,
+                "confirmedAt": z.confirmed_at,
+                "message": z.message,
+            },
+            # 공식 관측 키·응답 미확보 → UNAVAILABLE (명세 §3.2, §10)
+            "observation": {
+                "source": "UNAVAILABLE",
+                "observedAt": None,
+                "ripIndex": None,
+                "waveHeightM": None,
+                "wavePeriodS": None,
+                "windSpeedMps": None,
+            },
+        }
+
+    # 통제 게시/해제 ----------------------------------------------------
+    def apply_closure(self, zone_id: str, action: str, expected_version: int) -> dict[str, Any]:
+        with self._lock:
+            z = self._zones[zone_id]
+            if expected_version != z.version:
+                raise self._conflict(
+                    z, f"expectedVersion {expected_version} != current {z.version}"
+                )
+            allowed = {"PUBLISH": {"UNCONFIRMED", "LIFTED"}, "LIFT": {"CLOSED"}}[action]
+            if z.status not in allowed:
+                raise self._conflict(z, f"{action} not allowed from {z.status}")
+            if action == "PUBLISH":
+                z.status, z.message = "CLOSED", f"{zone_id}구역 입수 통제 중"
+            else:
+                z.status, z.message = "LIFTED", f"{zone_id}구역 통제 해제"
+            z.version += 1
+            z.confirmed_at = _now()
+            return self._public_locked(zone_id)
+
+    @staticmethod
+    def _conflict(z: _Zone, detail: str) -> ApiError:
+        return ApiError(
+            409,
+            "VERSION_CONFLICT",
+            detail,
+            currentVersion=z.version,
+            currentStatus=z.status,
+        )
+
+    # 장면 --------------------------------------------------------------
+    def current_scene(self) -> Scene | None:
+        with self._lock:
+            if self.bundle is None or self._scene_id is None:
+                return None
+            return self.bundle.scenes[self._scene_id]
+
+    def select_scene(self, scene_id: str) -> Scene:
+        with self._lock:
+            if self.bundle is None or scene_id not in self.bundle.scenes:
+                raise ApiError(404, "SCENE_NOT_FOUND", f"unknown sceneId: {scene_id}")
+            self._scene_id = scene_id
+            return self.bundle.scenes[scene_id]

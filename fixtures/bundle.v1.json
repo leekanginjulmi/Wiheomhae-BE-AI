@@ -1,0 +1,125 @@
+{
+  "schemaVersion": 1,
+  "scenes": [
+    {
+      "sceneId": "S01",
+      "cameraId": "HAEUNDAE_DEMO",
+      "zoneId": "A",
+      "capturedAt": null,
+      "mediaPath": "s01.png",
+      "inputMode": "SIMULATED",
+      "assessment": "RIP_SUSPECTED",
+      "rip": {
+        "source": "SIMULATED",
+        "detections": [
+          {
+            "bbox": [
+              0.41,
+              0.31,
+              0.66,
+              0.68
+            ],
+            "score": null
+          }
+        ]
+      },
+      "people": {
+        "source": "SIMULATED",
+        "detections": [
+          {
+            "bbox": [
+              0.1,
+              0.8,
+              0.15,
+              0.9
+            ],
+            "score": null,
+            "inWater": false
+          }
+        ]
+      }
+    },
+    {
+      "sceneId": "S02",
+      "cameraId": "HAEUNDAE_DEMO",
+      "zoneId": "A",
+      "capturedAt": null,
+      "mediaPath": "s02.png",
+      "inputMode": "SIMULATED",
+      "assessment": "REVIEW_FIRST",
+      "rip": {
+        "source": "SIMULATED",
+        "detections": [
+          {
+            "bbox": [
+              0.41,
+              0.31,
+              0.66,
+              0.68
+            ],
+            "score": null
+          }
+        ]
+      },
+      "people": {
+        "source": "SIMULATED",
+        "detections": [
+          {
+            "bbox": [
+              0.49,
+              0.42,
+              0.54,
+              0.51
+            ],
+            "score": null,
+            "inWater": true
+          }
+        ]
+      }
+    },
+    {
+      "sceneId": "S03",
+      "cameraId": "HAEUNDAE_DEMO",
+      "zoneId": "B",
+      "capturedAt": null,
+      "mediaPath": "s03.png",
+      "inputMode": "SIMULATED",
+      "assessment": "RIP_SUSPECTED",
+      "rip": {
+        "source": "SIMULATED",
+        "detections": [
+          {
+            "bbox": [
+              0.2,
+              0.35,
+              0.45,
+              0.7
+            ],
+            "score": null
+          }
+        ]
+      },
+      "people": {
+        "source": "SIMULATED",
+        "detections": []
+      }
+    },
+    {
+      "sceneId": "S04",
+      "cameraId": "HAEUNDAE_DEMO",
+      "zoneId": "B",
+      "capturedAt": null,
+      "mediaPath": "s04.png",
+      "inputMode": "SIMULATED",
+      "assessment": "UNASSESSABLE",
+      "rip": {
+        "source": "UNAVAILABLE",
+        "detections": []
+      },
+      "people": {
+        "source": "UNAVAILABLE",
+        "detections": []
+      }
+    }
+  ]
+}
