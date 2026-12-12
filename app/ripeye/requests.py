@@ -37,6 +37,9 @@ class Request:
     acked_at: str | None = None
     acked_by: str | None = None
     released_at: str | None = None
+    released_by: str | None = None
+    release_kind: str | None = None  # field_completed | admin_override
+    release_reason: str | None = None
     events: list[dict[str, Any]] = field(default_factory=list)
     recipients: list[dict[str, Any]] = field(default_factory=list)
     stage_started: datetime | None = None
@@ -67,6 +70,9 @@ class Request:
             "ackedAt": self.acked_at,
             "ackedBy": self.acked_by,
             "releasedAt": self.released_at,
+            "releasedBy": self.released_by,
+            "releaseKind": self.release_kind,
+            "releaseReason": self.release_reason,
             "events": [dict(e) for e in self.events],
             "recipients": [dict(r) for r in self.recipients],
             "stageStartedAt": iso(self.stage_started) if self.stage_started else None,
@@ -256,7 +262,9 @@ class RequestBook:
             }
         )
 
-    def force_release(self, request_id: str, expected_version: int | None) -> dict[str, Any]:
+    def force_release(
+        self, request_id: str, expected_version: int | None, reason: str
+    ) -> dict[str, Any]:
         """관리자 강제 종료. 아무도 확인하지 않은 요청이 구역을 영구히 막지 않게 한다."""
         with self._lock:
             self._advance_all_locked()
@@ -269,6 +277,11 @@ class RequestBook:
                 raise self._conflict(req, "already released")
             previous = req.status
             req.released_at = self._now()
+            req.released_by, req.release_kind, req.release_reason = (
+                "admin",
+                "admin_override",
+                reason,
+            )
             req.version += 1
             req.status = "released"
             req.events.append(
@@ -279,7 +292,8 @@ class RequestBook:
                     "to": "released",
                     "actor": "admin",
                     "stage": req.stage,
-                    "note": "released by admin override",
+                    "note": f"released by admin override: {reason}",
+                    "reason": reason,
                 }
             )
             return self._dict(req)
@@ -377,6 +391,7 @@ class RequestBook:
             req.acked_stage = req.stage
         else:
             req.released_at = now
+            req.released_by, req.release_kind = actor, "field_completed"
         req.version += 1
         self._event(req, req.status, to, actor)
         req.status = to

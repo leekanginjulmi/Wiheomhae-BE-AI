@@ -51,7 +51,9 @@ def test_unacknowledged_request_blocked_zone_until_admin_override():
     with pytest.raises(ApiError) as dup:
         state.requests.create("5", "person_in_rip", "t")
     assert dup.value.extra["existingRequestId"] == rid
-    out = state.requests.force_release(rid, None)  # 수정: 관리자가 강제 종료할 수 있다
+    out = state.requests.force_release(
+        rid, None, "테스트 종료"
+    )  # 수정: 관리자가 강제 종료할 수 있다
     assert out["status"] == "released" and out["version"] == 2
     assert out["events"][-1]["actor"] == "admin" and "admin" in out["events"][-1]["note"]
     assert state.requests.create("5", "person_in_rip", "t")["requestId"] != rid
@@ -66,9 +68,9 @@ def test_force_release_from_any_unreleased_state(stage):
         rid = dispatch(state)
         if stage == "acked":
             state.requests.ack_by(rid, "Z05-L", None)
-    assert state.requests.force_release(rid, None)["status"] == "released"
+    assert state.requests.force_release(rid, None, "테스트 종료")["status"] == "released"
     with pytest.raises(ApiError) as again:
-        state.requests.force_release(rid, None)
+        state.requests.force_release(rid, None, "테스트 종료")
     assert again.value.status_code == 409
 
 
@@ -76,7 +78,7 @@ def test_force_release_checks_version():
     _, state = make_state()
     rid = dispatch(state)
     with pytest.raises(ApiError) as e:
-        state.requests.force_release(rid, 9)
+        state.requests.force_release(rid, 9, "테스트 종료")
     assert e.value.extra["currentVersion"] == 1
 
 
@@ -88,12 +90,14 @@ def test_admin_release_endpoint(monkeypatch):
         body = {"zoneId": "5", "kind": "person_in_rip"}
         rid = c.post("/demo/api/admin/requests", json=body, headers=ADMIN).json()["requestId"]
         url = f"/demo/api/admin/requests/{rid}/release"
-        assert c.post(url, json={"expectedVersion": 0}).status_code == 401
+        assert c.post(url, json={"expectedVersion": 0, "reason": "x"}).status_code == 401
         assert c.post(url, json={}, headers=ADMIN).status_code == 422
-        assert c.post(url, json={"expectedVersion": 5}, headers=ADMIN).status_code == 409
-        ok = c.post(url, json={"expectedVersion": 0}, headers=ADMIN)
+        bad = {"expectedVersion": 5, "reason": "정리"}
+        assert c.post(url, json=bad, headers=ADMIN).status_code == 409
+        ok = c.post(url, json={"expectedVersion": 0, "reason": "정리"}, headers=ADMIN)
         assert ok.status_code == 200 and ok.json()["status"] == "released"
-        assert c.post(url, json={"expectedVersion": 1}, headers=ADMIN).status_code == 409
+        again = {"expectedVersion": 1, "reason": "정리"}
+        assert c.post(url, json=again, headers=ADMIN).status_code == 409
         # 담당자 해제 API와 달리 closure에는 영향이 없다
         assert c.get("/demo/api/public/zones/5").json()["closure"]["version"] == 0
     get_settings.cache_clear()
@@ -105,7 +109,7 @@ def test_events_per_request_stay_at_or_below_8():
     rid = dispatch(state)
     clock.at(100)
     state.requests.tick()
-    state.requests.force_release(rid, None)
+    state.requests.force_release(rid, None, "테스트 종료")
     assert len(state.requests.get(rid)["events"]) <= 8
 
 
