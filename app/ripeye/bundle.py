@@ -145,6 +145,14 @@ def validate_file(path: Path) -> tuple[LoadedBundle | None, list[str]]:
         else:
             media[name] = f
 
+    if bundle is not None:
+        from app.ripeye.assessment import assessment_violations  # 순환 import 방지
+
+        for i, scene in enumerate(bundle.scenes):
+            problem = assessment_violations(scene)
+            if problem:
+                errors.append(f"scenes.{i}.assessment ({scene.sceneId}): {problem}")
+
     if errors or bundle is None:
         return None, errors
     return LoadedBundle({s.sceneId: s for s in bundle.scenes}, assets_dir, media), []
