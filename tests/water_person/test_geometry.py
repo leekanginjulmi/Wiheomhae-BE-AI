@@ -1,7 +1,7 @@
 import pytest
 
 from ai.water_person.config import InferenceConfig
-from ai.water_person.geometry import restore_detection, tile_bounds
+from ai.water_person.geometry import restore_detection, suppress_overlaps, tile_bounds
 from ai.water_person.model import Detection
 
 
@@ -34,3 +34,14 @@ def test_restore_detection_clips_in_tile_pixels_before_adding_origin():
 @pytest.mark.parametrize("box", [(21, 2, 23, 6), (10, 2, 9, 6), (0, 2, float("inf"), 6)])
 def test_restore_discards_empty_reversed_or_non_finite_boxes(box):
     assert restore_detection(Detection(box, 0.8), (70, 40, 90, 60)) is None
+
+
+def test_nms_keeps_best_overlap_and_excludes_low_scores():
+    lower = Detection((1, 1, 10, 10), 0.6)
+    higher = Detection((2, 1, 11, 10), 0.9)
+    separate = Detection((30, 30, 40, 40), 0.25)
+    noise = Detection((1, 20, 6, 27), 0.24)
+    assert suppress_overlaps((lower, separate, higher, noise), InferenceConfig()) == (
+        higher,
+        separate,
+    )

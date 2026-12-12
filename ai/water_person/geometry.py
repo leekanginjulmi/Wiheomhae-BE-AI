@@ -1,8 +1,8 @@
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from math import isfinite
 
 from .config import InferenceConfig
-from .model import Detection
+from .model import Box, Detection
 
 type PixelRect = tuple[int, int, int, int]
 
@@ -46,3 +46,23 @@ def restore_detection(detection: Detection, tile: PixelRect) -> Detection | None
     if original[0] >= original[2] or original[1] >= original[3]:
         return None
     return Detection(original, detection.score)
+
+
+def suppress_overlaps(
+    detections: Iterable[Detection], config: InferenceConfig
+) -> tuple[Detection, ...]:
+    candidates = (item for item in detections if config.confidence <= item.score <= 1)
+    kept: list[Detection] = []
+    for candidate in sorted(candidates, key=lambda item: item.score, reverse=True):
+        if all(_iou(candidate.bbox, winner.bbox) <= config.nms_iou for winner in kept):
+            kept.append(candidate)
+    return tuple(kept)
+
+
+def _iou(first: Box, second: Box) -> float:
+    shared_width = max(0, min(first[2], second[2]) - max(first[0], second[0]))
+    shared_height = max(0, min(first[3], second[3]) - max(first[1], second[1]))
+    shared = shared_width * shared_height
+    first_area = (first[2] - first[0]) * (first[3] - first[1])
+    second_area = (second[2] - second[0]) * (second[3] - second[1])
+    return shared / (first_area + second_area - shared)
