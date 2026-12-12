@@ -2,7 +2,31 @@ services:
   api:
     build: .
     ports:
-      - "8000:8000"
+      - "${API_PORT:-8000}:8000"
     env_file:
       - path: .env
         required: false
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-julmi}:${POSTGRES_PASSWORD:-julmi}@db:5432/${POSTGRES_DB:-julmi}
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-julmi}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-julmi}
+      POSTGRES_DB: ${POSTGRES_DB:-julmi}
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  pgdata:

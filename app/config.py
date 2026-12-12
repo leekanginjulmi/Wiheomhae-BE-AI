@@ -9,6 +9,7 @@ class Settings(BaseSettings):
     app_name: str = "JULMI-BE-AI"
     environment: str = "local"
     debug: bool = False
+    database_url: str = "postgresql+psycopg://julmi:julmi@localhost:5432/julmi"
 
 
 @lru_cache
