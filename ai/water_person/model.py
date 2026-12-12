@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from os import environ
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -28,6 +29,8 @@ def load_detector(weights: Path) -> TileDetector:
     if weights.suffix.lower() != ".pt" or not weights.is_file():
         raise ModelError(f"expected a local .pt checkpoint: {weights}")
 
+    environ.setdefault("YOLO_OFFLINE", "true")
+    environ.setdefault("YOLO_AUTOINSTALL", "false")
     try:
         from ultralytics import YOLO
     except ImportError as error:
@@ -42,16 +45,19 @@ def load_detector(weights: Path) -> TileDetector:
         raise ModelError("checkpoint must be a detection model with one water_person class")
 
     def detect(images: list[Image], config: InferenceConfig) -> list[list[Detection]]:
-        results = model.predict(
-            source=images,
-            imgsz=config.input_size,
-            conf=config.confidence,
-            classes=class_ids,
-            rect=False,
-            iou=0.99,
-            device=config.device,
-            verbose=False,
-        )
+        try:
+            results = model.predict(
+                source=images,
+                imgsz=config.input_size,
+                conf=config.confidence,
+                classes=class_ids,
+                rect=False,
+                iou=0.99,
+                device=config.device,
+                verbose=False,
+            )
+        except (OSError, RuntimeError, ValueError) as error:
+            raise ModelError(f"tile prediction failed: {error}") from error
         detections = []
         for result in results:
             if result.boxes is None:
