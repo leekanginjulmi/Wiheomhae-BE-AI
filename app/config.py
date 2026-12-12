@@ -14,6 +14,9 @@ class Settings(BaseSettings):
     # 파도눈(RipEye) 시연 API
     ripeye_admin_token: str | None = None
     ripeye_bundle_path: str | None = None
+    # 담당자 단말(호출 확인·해제)용 공용 토큰과 명단. 관리자 토큰과는 별개다.
+    ripeye_responder_token: str | None = None
+    ripeye_roster_path: str | None = None
     # 웹 빌드 폴더(명세 §8). 없으면 정적 서빙만 건너뛴다.
     ripeye_web_dir: str = "ripeye/web/dist"
 

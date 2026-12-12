@@ -38,6 +38,34 @@ def require_admin(authorization: Annotated[str | None, Header()] = None) -> None
         raise ApiError(401, "UNAUTHORIZED", "missing or invalid admin token")
 
 
+def require_responder(
+    request: Request,
+    authorization: Annotated[str | None, Header()] = None,
+    x_responder_id: Annotated[str | None, Header()] = None,
+) -> str:
+    """담당자 인증: Bearer 토큰 + X-Responder-Id. 관리자 토큰으로는 통과하지 못한다."""
+    state: RipeyeState = request.app.state.ripeye
+    shared = get_settings().ripeye_responder_token
+    scheme, _, supplied = (authorization or "").partition(" ")
+    responder = state.roster.responders.get(x_responder_id or "") if state.roster else None
+    expected = (responder.token if responder and responder.token else None) or shared
+    ok = bool(
+        expected
+        and supplied
+        and scheme.lower() == "bearer"
+        and secrets.compare_digest(supplied.encode(), expected.encode())
+    )
+    if not ok:
+        auth_log.warning(log, "401 responder auth failed", "401 responder auth failed")
+        raise ApiError(401, "UNAUTHORIZED", "missing or invalid responder token")
+    if responder is None:
+        raise ApiError(404, "RESPONDER_NOT_FOUND", "unknown X-Responder-Id")
+    return responder.id
+
+
+Responder = Annotated[str, Depends(require_responder)]
+
+
 def get_zone(zone_id: str) -> str:
     if zone_id not in ZONES:
         raise ApiError(404, "ZONE_NOT_FOUND", f"unknown zone: {zone_id}")
@@ -129,7 +157,7 @@ def create_request(body: RequestCreate, state: State, response: Response) -> dic
 @router.get("/api/admin/requests", dependencies=[Admin])
 def list_requests(state: State, response: Response, zoneId: str | None = None) -> dict[str, Any]:
     response.headers["Cache-Control"] = "no-store"
-    return {"requests": state.requests.list(zoneId), "serverNow": iso(state.clock())}
+    return {"requests": state.requests.all(zoneId), "serverNow": iso(state.clock())}
 
 
 @router.get("/api/admin/requests/{request_id}", dependencies=[Admin])
@@ -144,7 +172,13 @@ def dispatch_request(
 ) -> dict[str, Any]:
     response.headers["Cache-Control"] = "no-store"
     try:
-        result = state.requests.transition(request_id, "dispatch", body.expectedVersion, "admin")
+        zone = state.requests.get(request_id)["zoneId"]
+        plan = (
+            [(stage, r.id, r.role) for stage, r in state.roster.plan(zone)] if state.roster else []
+        )
+        result = state.requests.transition(
+            request_id, "dispatch", body.expectedVersion, "admin", recipients=plan
+        )
     except ApiError as e:
         if e.status_code == 409:
             log.warning("409 request=%s dispatch: %s", request_id, e.detail)
@@ -177,5 +211,78 @@ def closure(
             log.warning("409 zone=%s action=%s: %s", zone, body.action, e.detail)
         raise
     log.info("closure zone=%s action=%s -> v%d", zone, body.action, result["closure"]["version"])
+    response.headers["Cache-Control"] = "no-store"
+    return result
+
+
+# 담당자 단말 ------------------------------------------------------------
+@router.get("/api/responder/inbox")
+def responder_inbox(responder: Responder, state: State, response: Response) -> dict[str, Any]:
+    response.headers["Cache-Control"] = "no-store"
+    return {
+        "responderId": responder,
+        "serverNow": iso(state.clock()),
+        "requests": state.requests.inbox(responder),
+    }
+
+
+class OptionalVersion(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    expectedVersion: StrictInt | None = Field(default=None, ge=0)
+
+
+@router.post("/api/responder/requests/{request_id}/ack")
+def responder_ack(
+    request_id: str,
+    responder: Responder,
+    state: State,
+    response: Response,
+    body: OptionalVersion | None = None,
+) -> dict[str, Any]:
+    response.headers["Cache-Control"] = "no-store"
+    version = body.expectedVersion if body else None
+    result = state.requests.ack_by(request_id, responder, version)
+    log.info("request %s ack by %s", request_id, result["ackedBy"])
+    return result
+
+
+@router.post("/api/responder/requests/{request_id}/release")
+def responder_release(
+    request_id: str,
+    responder: Responder,
+    state: State,
+    response: Response,
+    body: OptionalVersion | None = None,
+) -> dict[str, Any]:
+    response.headers["Cache-Control"] = "no-store"
+    version = body.expectedVersion if body else None
+    result = state.requests.release_by(request_id, responder, version)
+    log.info("request %s released by %s", request_id, responder)
+    return result
+
+
+@router.post("/api/responder/zones/{zone_id}/closure")
+def responder_closure(
+    zone: Annotated[str, Depends(get_zone)],
+    body: ClosureRequest,
+    responder: Responder,
+    state: State,
+    response: Response,
+) -> dict[str, Any]:
+    """담당자가 통제를 게시·해제한다. 규칙은 관리자 API와 같고 기록에 담당자 id를 남긴다."""
+    try:
+        result = state.apply_closure(zone, body.action, body.expectedVersion)
+    except ApiError as e:
+        if e.status_code == 409:
+            log.warning("409 zone=%s action=%s by %s: %s", zone, body.action, responder, e.detail)
+        raise
+    log.info(
+        "closure zone=%s action=%s by %s -> v%d",
+        zone,
+        body.action,
+        responder,
+        result["closure"]["version"],
+    )
     response.headers["Cache-Control"] = "no-store"
     return result

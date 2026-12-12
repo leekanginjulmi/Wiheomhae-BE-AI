@@ -11,6 +11,7 @@ from app.ripeye import router as ripeye_router
 from app.ripeye import web as ripeye_web
 from app.ripeye.bundle import load_bundle
 from app.ripeye.errors import register_error_handlers
+from app.ripeye.roster import load_roster
 from app.ripeye.state import RipeyeState
 
 logging.basicConfig(level=logging.INFO)
@@ -22,13 +23,18 @@ async def lifespan(app: FastAPI):
     settings = get_settings()
     if not settings.ripeye_admin_token:
         log.error("RIPEYE_ADMIN_TOKEN is not set: all admin endpoints will return 401")
+    if not settings.ripeye_responder_token:
+        log.error("RIPEYE_RESPONDER_TOKEN is not set: responder endpoints will return 401")
     workers = os.environ.get("WEB_CONCURRENCY", "1")
     if workers != "1":
         log.warning(
             "WEB_CONCURRENCY=%s: 상태가 메모리에 있어 워커는 1개여야 합니다 (명세 §1)", workers
         )
     # 번들은 시작 시 1회만 로드하고 실행 중 교체하지 않는다 (명세 §4).
-    app.state.ripeye = RipeyeState(load_bundle(settings.ripeye_bundle_path))
+    app.state.ripeye = RipeyeState(
+        load_bundle(settings.ripeye_bundle_path),
+        roster=load_roster(settings.ripeye_roster_path),
+    )
     web_dir = Path(settings.ripeye_web_dir).resolve()
     if web_dir.is_dir():
         app.state.web_dir = web_dir
