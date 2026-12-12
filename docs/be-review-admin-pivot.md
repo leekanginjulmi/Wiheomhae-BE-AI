@@ -107,7 +107,7 @@
 - `acked`: "확인함" 누름
 
 **수신자**: 1단계 = 구역 4명(조장 1·팀원 3) 중 `onDuty`, 2단계 = 인접 구역 조장, 3단계 = 통제소. 담당자 명단은 정적 파일(`roster.v1.json`: `id`, `role`, `zoneId`, `name`은 직책 표기, `onDuty`)로 서버가 읽는다. 구역별 인원은 기획에서 [미확인]이므로 명단은 가정값으로 시작한다.
-- 인증: `RIPEYE_RESPONDER_TOKEN`(공용) + `responderId`는 위조가 쉬우므로, 명단에 담당자별 토큰을 두는 안을 권장한다. 이름·연락처 같은 개인정보는 서버에 두지 않는다.
+- 인증: 담당자 로그인(`POST /responder/login`, ID + PIN)으로 받은 JWT만 쓴다. 공용 토큰 + `responderId` 헤더 방식은 위조가 쉬워 제거했다(구현: #67). PIN은 PBKDF2 해시(명단 `pinHash`, `RIPEYE_DEFAULT_PIN_HASH`)로만 보관한다. 이름·연락처 같은 개인정보는 서버에 두지 않는다.
 - 확인 응답: `POST /responder/requests/{id}/ack`. 1단계 수신자 누구든 누르면 확인으로 간주하고 최초 1명을 기록한다.
 
 **대안(범위 밖, 합의 필요)**

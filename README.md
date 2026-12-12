@@ -99,5 +99,5 @@ uv run python -m app.ripeye.load_poll --target snapshot --token $RIPEYE_ADMIN_TO
 ### 담당자 로그인(JWT)
 - `POST /demo/api/responder/login` `{"responderId","pin"}` → `{"accessToken","expiresAt","responder"}`. 이후 담당자 API는 `Authorization: Bearer <JWT>`만 받는다. 담당자는 토큰의 `sub`로 확정되며, 공용 토큰과 `X-Responder-Id` 헤더 방식은 없다
 - 환경 변수: `RIPEYE_JWT_SECRET`(32자 이상. 없으면 로그인 503, 담당자 API 401), `RIPEYE_JWT_TTL_SECONDS`(기본 43200), `RIPEYE_DEFAULT_PIN_HASH`(명단에 `pinHash`가 없는 담당자에게 적용)
-- PIN은 평문으로 저장하지 않는다. PBKDF2-SHA256(12만 회, 솔트 포함) 해시를 `uv run python -m app.ripeye.hash_pin`으로 만들어 명단의 `pinHash` 또는 `RIPEYE_DEFAULT_PIN_HASH`에 넣는다. 해시가 없는 담당자는 로그인할 수 없다
+- PIN은 평문으로 저장하지 않는다. PBKDF2-SHA256(12만 회, 솔트 포함) 해시를 `uv run python -m app.ripeye.hash_pin`으로 만들어 명단의 `pinHash` 또는 `RIPEYE_DEFAULT_PIN_HASH`에 넣는다. 해시가 없는 담당자는 로그인할 수 없다. `.env`에 넣을 때는 값에 `$`가 있으므로 작은따옴표로 감싼다(`RIPEYE_DEFAULT_PIN_HASH='pbkdf2_sha256$...'`). 감싸지 않으면 docker compose가 `$`를 변수로 치환해 해시가 깨진다
 - 실패는 원인을 구분하지 않고 401, 같은 담당자가 5회 연속 실패하면 60초간 429(`Retry-After`)
