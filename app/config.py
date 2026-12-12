@@ -11,6 +11,10 @@ class Settings(BaseSettings):
     debug: bool = False
     database_url: str = "postgresql+psycopg://julmi:julmi@localhost:5432/julmi"
 
+    # 파도눈(RipEye) 시연 API
+    ripeye_admin_token: str | None = None
+    ripeye_bundle_path: str | None = None
+
 
 @lru_cache
 def get_settings() -> Settings:

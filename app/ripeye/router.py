@@ -1,0 +1,112 @@
+import logging
+import mimetypes
+import secrets
+from typing import Annotated, Any, Literal
+
+from fastapi import APIRouter, Depends, Header, Request, Response
+from fastapi.responses import FileResponse
+from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr
+
+from app.config import get_settings
+from app.ripeye.errors import ApiError
+from app.ripeye.state import ZONES, RipeyeState
+
+log = logging.getLogger("ripeye.api")
+
+NO_STORE = {"Cache-Control": "no-store"}
+
+
+def get_state(request: Request) -> RipeyeState:
+    return request.app.state.ripeye
+
+
+def require_admin(authorization: Annotated[str | None, Header()] = None) -> None:
+    """인증은 본문 검증·상태 확인보다 먼저 수행된다 (명세 §1.1)."""
+    token = get_settings().ripeye_admin_token
+    scheme, _, supplied = (authorization or "").partition(" ")
+    if (
+        not token
+        or scheme.lower() != "bearer"
+        or not supplied
+        or not secrets.compare_digest(supplied.encode(), token.encode())
+    ):
+        log.warning("401 admin auth failed")
+        raise ApiError(401, "UNAUTHORIZED", "missing or invalid admin token")
+
+
+def get_zone(zone_id: str) -> str:
+    if zone_id not in ZONES:
+        raise ApiError(404, "ZONE_NOT_FOUND", f"unknown zone: {zone_id}")
+    return zone_id
+
+
+State = Annotated[RipeyeState, Depends(get_state)]
+Admin = Depends(require_admin)
+
+router = APIRouter(prefix="/demo")
+
+
+class SceneSelect(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    sceneId: StrictStr = Field(min_length=1)
+
+
+class ClosureRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    action: Literal["PUBLISH", "LIFT"]
+    # bool/float/문자열 변환을 막아 true·0.0·"0"이 정수로 통과하지 않게 한다.
+    expectedVersion: StrictInt = Field(ge=0)
+
+
+@router.api_route("/health", methods=["GET", "HEAD"])
+def health() -> dict[str, str]:
+    return {"status": "ok"}
+
+
+@router.api_route("/api/public/zones/{zone_id}", methods=["GET", "HEAD"])
+def public_zone(
+    zone: Annotated[str, Depends(get_zone)], state: State, response: Response
+) -> dict[str, Any]:
+    response.headers["Cache-Control"] = "no-store"
+    return state.public(zone)
+
+
+@router.get("/api/admin/scene", dependencies=[Admin])
+def get_scene(state: State) -> dict[str, Any]:
+    scene = state.current_scene()
+    return {"scene": scene.model_dump() if scene else None}
+
+
+@router.post("/api/admin/scene", dependencies=[Admin])
+def select_scene(body: SceneSelect, state: State) -> dict[str, Any]:
+    return {"scene": state.select_scene(body.sceneId).model_dump()}
+
+
+@router.get("/api/admin/media/{filename}", dependencies=[Admin])
+def get_media(filename: str, state: State) -> FileResponse:
+    # 허용 목록의 키로만 조회하며 파일시스템 경로로 해석하지 않는다 (명세 §3.5).
+    path = state.bundle.media.get(filename) if state.bundle else None
+    if path is None:
+        raise ApiError(404, "MEDIA_NOT_FOUND", "no such media")
+    media_type = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+    return FileResponse(path, media_type=media_type, headers=NO_STORE)
+
+
+@router.post("/api/admin/zones/{zone_id}/closure", dependencies=[Admin])
+def closure(
+    zone: Annotated[str, Depends(get_zone)],
+    body: ClosureRequest,
+    state: State,
+    response: Response,
+) -> dict[str, Any]:
+    try:
+        result = state.apply_closure(zone, body.action, body.expectedVersion)
+    except ApiError as e:
+        if e.status_code == 409:
+            log.warning("409 zone=%s action=%s: %s", zone, body.action, e.detail)
+        raise
+    log.info("closure zone=%s action=%s -> v%d", zone, body.action, result["closure"]["version"])
+    response.headers["Cache-Control"] = "no-store"
+    return result

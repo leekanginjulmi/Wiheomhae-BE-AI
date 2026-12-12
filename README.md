@@ -21,3 +21,12 @@ http://localhost:8000/docs · `/health`
 uv run pytest
 uv run ruff check . && uv run ruff format .
 ```
+
+## 파도눈(RipEye) 시연 API
+`/demo` 아래 6개 엔드포인트. 상태는 메모리에 있으므로 **워커 1개**로 실행한다(Dockerfile 기본값).
+
+```bash
+RIPEYE_ADMIN_TOKEN=<토큰> uv run fastapi run app/main.py --port 8001
+```
+- 관리자 API는 `Authorization: Bearer <RIPEYE_ADMIN_TOKEN>`. 토큰이 없으면 모두 401.
+- `RIPEYE_BUNDLE_PATH`(선택): 사전 추론 번들. 검증 실패 시 `fixtures/bundle.v1.json`(전체 모의)으로 대체.
