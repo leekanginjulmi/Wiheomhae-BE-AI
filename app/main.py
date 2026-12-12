@@ -5,7 +5,8 @@ import os
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.api import health
 from app.config import get_settings
@@ -89,21 +90,36 @@ settings = get_settings()
 app = FastAPI(title=settings.app_name, debug=settings.debug, lifespan=lifespan)
 register_error_handlers(app)
 
-SECURITY_HEADERS = {
-    "X-Content-Type-Options": "nosniff",
-    "X-Frame-Options": "DENY",
-    "Referrer-Policy": "no-referrer",
-}
+SECURITY_HEADERS = (
+    (b"x-content-type-options", b"nosniff"),
+    (b"x-frame-options", b"DENY"),
+    (b"referrer-policy", b"no-referrer"),
+)
 
 
-@app.middleware("http")
-async def security_headers(request: Request, call_next):
-    response = await call_next(request)
-    for key, value in SECURITY_HEADERS.items():
-        response.headers.setdefault(key, value)
-    return response
+class SecurityHeadersMiddleware:
+    """순수 ASGI 미들웨어: 응답 시작 때 보안 헤더를 덧붙인다(BaseHTTPMiddleware보다 가볍다)."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        async def send_with_headers(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                headers = list(message.get("headers", []))
+                present = {k.lower() for k, _ in headers}
+                headers += [(k, v) for k, v in SECURITY_HEADERS if k not in present]
+                message = {**message, "headers": headers}
+            await send(message)
+
+        await self.app(scope, receive, send_with_headers)
 
 
+app.add_middleware(SecurityHeadersMiddleware)
 app.include_router(health.router)
 app.include_router(ripeye_router.router)
 # 정적 화면은 API 경로 뒤에 등록해 /demo/api/*, /demo/health가 우선하도록 한다.
