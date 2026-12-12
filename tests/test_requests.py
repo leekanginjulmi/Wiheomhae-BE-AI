@@ -196,11 +196,11 @@ def test_request_cap_evicts_released_only(client):
         rb.transition(rid, "dispatch", None, "t")
         rb.transition(rid, "ack", None, "t")
         rb.transition(rid, "release", None, "t")
-    assert len(rb.list()) <= MAX_REQUESTS == 500
+    assert len(rb.all()) <= MAX_REQUESTS == 500
     # 미해제는 제거되지 않는다
     for z in ("1", "2", "3"):
         rb.create(z, "person_swept", "t")
-    assert sum(1 for r in rb.list() if r["status"] == "open") == 3
+    assert sum(1 for r in rb.all() if r["status"] == "open") == 3
 
 
 def test_auth_order_and_errors(client):

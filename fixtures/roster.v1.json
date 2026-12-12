@@ -1,0 +1,431 @@
+{
+  "schemaVersion": 1,
+  "responders": [
+    {
+      "id": "Z01-L",
+      "role": "조장",
+      "zoneId": "1",
+      "name": "1구역 조장",
+      "onDuty": true
+    },
+    {
+      "id": "Z01-M1",
+      "role": "팀원",
+      "zoneId": "1",
+      "name": "1구역 팀원1",
+      "onDuty": true
+    },
+    {
+      "id": "Z01-M2",
+      "role": "팀원",
+      "zoneId": "1",
+      "name": "1구역 팀원2",
+      "onDuty": true
+    },
+    {
+      "id": "Z01-M3",
+      "role": "팀원",
+      "zoneId": "1",
+      "name": "1구역 팀원3",
+      "onDuty": true
+    },
+    {
+      "id": "Z02-L",
+      "role": "조장",
+      "zoneId": "2",
+      "name": "2구역 조장",
+      "onDuty": true
+    },
+    {
+      "id": "Z02-M1",
+      "role": "팀원",
+      "zoneId": "2",
+      "name": "2구역 팀원1",
+      "onDuty": true
+    },
+    {
+      "id": "Z02-M2",
+      "role": "팀원",
+      "zoneId": "2",
+      "name": "2구역 팀원2",
+      "onDuty": true
+    },
+    {
+      "id": "Z02-M3",
+      "role": "팀원",
+      "zoneId": "2",
+      "name": "2구역 팀원3",
+      "onDuty": true
+    },
+    {
+      "id": "Z03-L",
+      "role": "조장",
+      "zoneId": "3",
+      "name": "3구역 조장",
+      "onDuty": true
+    },
+    {
+      "id": "Z03-M1",
+      "role": "팀원",
+      "zoneId": "3",
+      "name": "3구역 팀원1",
+      "onDuty": true
+    },
+    {
+      "id": "Z03-M2",
+      "role": "팀원",
+      "zoneId": "3",
+      "name": "3구역 팀원2",
+      "onDuty": true
+    },
+    {
+      "id": "Z03-M3",
+      "role": "팀원",
+      "zoneId": "3",
+      "name": "3구역 팀원3",
+      "onDuty": true
+    },
+    {
+      "id": "Z04-L",
+      "role": "조장",
+      "zoneId": "4",
+      "name": "4구역 조장",
+      "onDuty": true
+    },
+    {
+      "id": "Z04-M1",
+      "role": "팀원",
+      "zoneId": "4",
+      "name": "4구역 팀원1",
+      "onDuty": true
+    },
+    {
+      "id": "Z04-M2",
+      "role": "팀원",
+      "zoneId": "4",
+      "name": "4구역 팀원2",
+      "onDuty": true
+    },
+    {
+      "id": "Z04-M3",
+      "role": "팀원",
+      "zoneId": "4",
+      "name": "4구역 팀원3",
+      "onDuty": true
+    },
+    {
+      "id": "Z05-L",
+      "role": "조장",
+      "zoneId": "5",
+      "name": "5구역 조장",
+      "onDuty": true
+    },
+    {
+      "id": "Z05-M1",
+      "role": "팀원",
+      "zoneId": "5",
+      "name": "5구역 팀원1",
+      "onDuty": true
+    },
+    {
+      "id": "Z05-M2",
+      "role": "팀원",
+      "zoneId": "5",
+      "name": "5구역 팀원2",
+      "onDuty": true
+    },
+    {
+      "id": "Z05-M3",
+      "role": "팀원",
+      "zoneId": "5",
+      "name": "5구역 팀원3",
+      "onDuty": true
+    },
+    {
+      "id": "Z06-L",
+      "role": "조장",
+      "zoneId": "6",
+      "name": "6구역 조장",
+      "onDuty": true
+    },
+    {
+      "id": "Z06-M1",
+      "role": "팀원",
+      "zoneId": "6",
+      "name": "6구역 팀원1",
+      "onDuty": true
+    },
+    {
+      "id": "Z06-M2",
+      "role": "팀원",
+      "zoneId": "6",
+      "name": "6구역 팀원2",
+      "onDuty": true
+    },
+    {
+      "id": "Z06-M3",
+      "role": "팀원",
+      "zoneId": "6",
+      "name": "6구역 팀원3",
+      "onDuty": true
+    },
+    {
+      "id": "Z07-L",
+      "role": "조장",
+      "zoneId": "7",
+      "name": "7구역 조장",
+      "onDuty": true
+    },
+    {
+      "id": "Z07-M1",
+      "role": "팀원",
+      "zoneId": "7",
+      "name": "7구역 팀원1",
+      "onDuty": true
+    },
+    {
+      "id": "Z07-M2",
+      "role": "팀원",
+      "zoneId": "7",
+      "name": "7구역 팀원2",
+      "onDuty": true
+    },
+    {
+      "id": "Z07-M3",
+      "role": "팀원",
+      "zoneId": "7",
+      "name": "7구역 팀원3",
+      "onDuty": true
+    },
+    {
+      "id": "Z08-L",
+      "role": "조장",
+      "zoneId": "8",
+      "name": "8구역 조장",
+      "onDuty": true
+    },
+    {
+      "id": "Z08-M1",
+      "role": "팀원",
+      "zoneId": "8",
+      "name": "8구역 팀원1",
+      "onDuty": true
+    },
+    {
+      "id": "Z08-M2",
+      "role": "팀원",
+      "zoneId": "8",
+      "name": "8구역 팀원2",
+      "onDuty": true
+    },
+    {
+      "id": "Z08-M3",
+      "role": "팀원",
+      "zoneId": "8",
+      "name": "8구역 팀원3",
+      "onDuty": true
+    },
+    {
+      "id": "Z09-L",
+      "role": "조장",
+      "zoneId": "9",
+      "name": "9구역 조장",
+      "onDuty": true
+    },
+    {
+      "id": "Z09-M1",
+      "role": "팀원",
+      "zoneId": "9",
+      "name": "9구역 팀원1",
+      "onDuty": true
+    },
+    {
+      "id": "Z09-M2",
+      "role": "팀원",
+      "zoneId": "9",
+      "name": "9구역 팀원2",
+      "onDuty": true
+    },
+    {
+      "id": "Z09-M3",
+      "role": "팀원",
+      "zoneId": "9",
+      "name": "9구역 팀원3",
+      "onDuty": true
+    },
+    {
+      "id": "Z10-L",
+      "role": "조장",
+      "zoneId": "10",
+      "name": "10구역 조장",
+      "onDuty": true
+    },
+    {
+      "id": "Z10-M1",
+      "role": "팀원",
+      "zoneId": "10",
+      "name": "10구역 팀원1",
+      "onDuty": true
+    },
+    {
+      "id": "Z10-M2",
+      "role": "팀원",
+      "zoneId": "10",
+      "name": "10구역 팀원2",
+      "onDuty": true
+    },
+    {
+      "id": "Z10-M3",
+      "role": "팀원",
+      "zoneId": "10",
+      "name": "10구역 팀원3",
+      "onDuty": true
+    },
+    {
+      "id": "Z11-L",
+      "role": "조장",
+      "zoneId": "11",
+      "name": "11구역 조장",
+      "onDuty": true
+    },
+    {
+      "id": "Z11-M1",
+      "role": "팀원",
+      "zoneId": "11",
+      "name": "11구역 팀원1",
+      "onDuty": true
+    },
+    {
+      "id": "Z11-M2",
+      "role": "팀원",
+      "zoneId": "11",
+      "name": "11구역 팀원2",
+      "onDuty": true
+    },
+    {
+      "id": "Z11-M3",
+      "role": "팀원",
+      "zoneId": "11",
+      "name": "11구역 팀원3",
+      "onDuty": true
+    },
+    {
+      "id": "Z12-L",
+      "role": "조장",
+      "zoneId": "12",
+      "name": "12구역 조장",
+      "onDuty": true
+    },
+    {
+      "id": "Z12-M1",
+      "role": "팀원",
+      "zoneId": "12",
+      "name": "12구역 팀원1",
+      "onDuty": true
+    },
+    {
+      "id": "Z12-M2",
+      "role": "팀원",
+      "zoneId": "12",
+      "name": "12구역 팀원2",
+      "onDuty": true
+    },
+    {
+      "id": "Z12-M3",
+      "role": "팀원",
+      "zoneId": "12",
+      "name": "12구역 팀원3",
+      "onDuty": true
+    },
+    {
+      "id": "Z13-L",
+      "role": "조장",
+      "zoneId": "13",
+      "name": "13구역 조장",
+      "onDuty": true
+    },
+    {
+      "id": "Z13-M1",
+      "role": "팀원",
+      "zoneId": "13",
+      "name": "13구역 팀원1",
+      "onDuty": true
+    },
+    {
+      "id": "Z13-M2",
+      "role": "팀원",
+      "zoneId": "13",
+      "name": "13구역 팀원2",
+      "onDuty": true
+    },
+    {
+      "id": "Z13-M3",
+      "role": "팀원",
+      "zoneId": "13",
+      "name": "13구역 팀원3",
+      "onDuty": true
+    },
+    {
+      "id": "Z14-L",
+      "role": "조장",
+      "zoneId": "14",
+      "name": "14구역 조장",
+      "onDuty": true
+    },
+    {
+      "id": "Z14-M1",
+      "role": "팀원",
+      "zoneId": "14",
+      "name": "14구역 팀원1",
+      "onDuty": true
+    },
+    {
+      "id": "Z14-M2",
+      "role": "팀원",
+      "zoneId": "14",
+      "name": "14구역 팀원2",
+      "onDuty": true
+    },
+    {
+      "id": "Z14-M3",
+      "role": "팀원",
+      "zoneId": "14",
+      "name": "14구역 팀원3",
+      "onDuty": true
+    },
+    {
+      "id": "Z15-L",
+      "role": "조장",
+      "zoneId": "15",
+      "name": "15구역 조장",
+      "onDuty": true
+    },
+    {
+      "id": "Z15-M1",
+      "role": "팀원",
+      "zoneId": "15",
+      "name": "15구역 팀원1",
+      "onDuty": true
+    },
+    {
+      "id": "Z15-M2",
+      "role": "팀원",
+      "zoneId": "15",
+      "name": "15구역 팀원2",
+      "onDuty": true
+    },
+    {
+      "id": "Z15-M3",
+      "role": "팀원",
+      "zoneId": "15",
+      "name": "15구역 팀원3",
+      "onDuty": true
+    },
+    {
+      "id": "CC-1",
+      "role": "통제소",
+      "name": "통제소 1",
+      "onDuty": true
+    }
+  ]
+}
