@@ -2,7 +2,7 @@
 
 import json
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
 
@@ -42,7 +42,8 @@ class RipDetection(_Det):
 
 class PersonDetection(_Det):
     inWater: bool | None = None
-    # 이안류 구간 안에 머문 시간(초). 사전 분석이 계산해 넣는 선택 필드(없으면 미상).
+    # 이안류 구간 안에 머문 시간(초). AI 분석이 계산해 넣는다.
+    # 없으면 체류 미확인으로 보고 자동 요청을 만들지 않는다.
     dwellSeconds: float | None = Field(default=None, ge=0)
 
 
@@ -93,11 +94,22 @@ class Scene(BaseModel):
         return v
 
 
+class Playback(BaseModel):
+    """구역별 재생 순서. 시연에서 장면이 intervalSeconds마다 다음 프레임으로 바뀐다."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    zoneId: ZoneId
+    intervalSeconds: float = Field(default=3.0, gt=0)
+    sceneIds: list[str] = Field(min_length=1)
+
+
 class Bundle(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     schemaVersion: Literal[1]
     scenes: list[Scene]
+    playbacks: list[Playback] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _unique_ids(self):
@@ -113,6 +125,7 @@ class LoadedBundle:
     assets_dir: Path
     # 번들이 허용한 파일명 → 실제 경로. 요청 파일명은 이 키로만 조회한다.
     media: dict[str, Path]
+    playbacks: dict[str, Playback] = field(default_factory=dict)
 
 
 def _bare(name: str) -> bool:
@@ -157,9 +170,38 @@ def validate_file(path: Path) -> tuple[LoadedBundle | None, list[str]]:
             if problem:
                 errors.append(f"scenes.{i}.assessment ({scene.sceneId}): {problem}")
 
+        errors += playback_violations(bundle)
+
     if errors or bundle is None:
         return None, errors
-    return LoadedBundle({s.sceneId: s for s in bundle.scenes}, assets_dir, media), []
+    return (
+        LoadedBundle(
+            {s.sceneId: s for s in bundle.scenes},
+            assets_dir,
+            media,
+            {p.zoneId: p for p in bundle.playbacks},
+        ),
+        [],
+    )
+
+
+def playback_violations(bundle: Bundle) -> list[str]:
+    """재생 목록 위반을 전부 모아 돌려준다(없는 장면, 다른 구역의 장면, 구역 중복)."""
+    errors: list[str] = []
+    zones = {s.sceneId: s.zoneId for s in bundle.scenes}
+    seen: set[str] = set()
+    for i, pb in enumerate(bundle.playbacks):
+        if pb.zoneId in seen:
+            errors.append(f"playbacks.{i}.zoneId: duplicate playback for zone {pb.zoneId}")
+        seen.add(pb.zoneId)
+        for sid in pb.sceneIds:
+            if sid not in zones:
+                errors.append(f"playbacks.{i}.sceneIds: unknown sceneId {sid}")
+            elif zones[sid] != pb.zoneId:
+                errors.append(
+                    f"playbacks.{i}.sceneIds: {sid} belongs to zone {zones[sid]}, not {pb.zoneId}"
+                )
+    return errors
 
 
 def load_bundle(configured: str | None) -> LoadedBundle | None:
