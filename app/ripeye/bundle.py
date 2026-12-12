@@ -42,6 +42,8 @@ class RipDetection(_Det):
 
 class PersonDetection(_Det):
     inWater: bool | None = None
+    # 이안류 구간 안에 머문 시간(초). 사전 분석이 계산해 넣는 선택 필드(없으면 미상).
+    dwellSeconds: float | None = Field(default=None, ge=0)
 
 
 class RipGroup(BaseModel):

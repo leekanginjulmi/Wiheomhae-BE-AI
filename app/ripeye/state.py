@@ -8,6 +8,7 @@ from typing import Any
 
 from app.ripeye.bundle import LoadedBundle, Scene
 from app.ripeye.errors import ApiError
+from app.ripeye.requests import RequestBook
 
 # 기존 시연 구역 A·B에 해운대 15구역("1"~"15")을 더한다. 각 구역은 독립 상태다.
 NUMBERED_ZONES = tuple(str(i) for i in range(1, 16))
@@ -39,6 +40,7 @@ class RipeyeState:
         # 부팅마다 새 값: 프론트가 서버 재시작(상태 초기화)을 알아채는 데 쓴다.
         self.instance_id = uuid.uuid4().hex
         self.started_at = iso(clock())
+        self.requests = RequestBook(clock, iso)
         self._lock = threading.Lock()
         self._zones = {z: _Zone() for z in ZONES}
         self._scene_id: str | None = None
@@ -101,7 +103,7 @@ class RipeyeState:
 
     # 확인 요청 요약 (요청 기능이 연결되기 전에는 없음) ---------------------
     def request_summary(self, zone_id: str) -> dict[str, Any] | None:
-        return None
+        return self.requests.summary(zone_id)
 
     # 장면 --------------------------------------------------------------
     def current_scene(self) -> Scene | None:
@@ -115,4 +117,6 @@ class RipeyeState:
             if self.bundle is None or scene_id not in self.bundle.scenes:
                 raise ApiError(404, "SCENE_NOT_FOUND", f"unknown sceneId: {scene_id}")
             self._scene_id = scene_id
-            return self.bundle.scenes[scene_id]
+            scene = self.bundle.scenes[scene_id]
+        self.requests.auto_from_scene(scene)  # state 락 밖: 요청 장부는 자체 락을 쓴다
+        return scene
