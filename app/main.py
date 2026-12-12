@@ -1,3 +1,5 @@
+import asyncio
+import contextlib
 import logging
 import os
 from contextlib import asynccontextmanager
@@ -18,6 +20,16 @@ logging.basicConfig(level=logging.INFO)
 log = logging.getLogger("ripeye")
 
 
+async def _escalation_ticker(state: RipeyeState) -> None:
+    """1초마다 에스컬레이션을 계산한다(요청별 타이머 없음). 읽기·쓰기에서도 같은 계산을 한다."""
+    while True:
+        await asyncio.sleep(1)
+        try:
+            state.requests.tick()
+        except Exception:  # 틱 실패가 서버를 멈추게 하지 않는다
+            log.exception("escalation tick failed")
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     settings = get_settings()
@@ -34,6 +46,7 @@ async def lifespan(app: FastAPI):
     app.state.ripeye = RipeyeState(
         load_bundle(settings.ripeye_bundle_path),
         roster=load_roster(settings.ripeye_roster_path),
+        escalation_seconds=settings.ripeye_escalation_seconds,
     )
     web_dir = Path(settings.ripeye_web_dir).resolve()
     if web_dir.is_dir():
@@ -43,7 +56,13 @@ async def lifespan(app: FastAPI):
         app.state.web_dir = None
         log.warning("web build not found (%s): /demo/*.html is disabled", web_dir)
     ripeye_router.auth_log.reset()
-    yield
+    ticker = asyncio.create_task(_escalation_ticker(app.state.ripeye))
+    try:
+        yield
+    finally:
+        ticker.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await ticker
     ripeye_router.auth_log.flush(logging.getLogger("ripeye.api"))
 
 

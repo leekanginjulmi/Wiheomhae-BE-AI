@@ -6,7 +6,7 @@
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 from app.ripeye.assessment import center, contains
@@ -14,6 +14,7 @@ from app.ripeye.bundle import Scene
 from app.ripeye.errors import ApiError
 
 MAX_REQUESTS = 500
+MAX_STAGE = 3  # 1 구역 담당, 2 인접 구역 조장, 3 통제소
 DWELL_MIN_SECONDS = 3.0
 
 TRANSITIONS = {
@@ -38,6 +39,9 @@ class Request:
     released_at: str | None = None
     events: list[dict[str, Any]] = field(default_factory=list)
     recipients: list[dict[str, Any]] = field(default_factory=list)
+    stage_started: datetime | None = None
+    acked_stage: int | None = None
+    exhausted: bool = False
 
     def summary(self) -> dict[str, Any]:
         return {
@@ -47,7 +51,10 @@ class Request:
             "version": self.version,
         }
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(
+        self, iso: Callable[[datetime], str], seconds: float, now: datetime
+    ) -> dict[str, Any]:
+        waiting = self.status == "dispatched" and not self.exhausted and self.stage_started
         return {
             "requestId": self.request_id,
             "zoneId": self.zone_id,
@@ -62,13 +69,26 @@ class Request:
             "releasedAt": self.released_at,
             "events": [dict(e) for e in self.events],
             "recipients": [dict(r) for r in self.recipients],
+            "stageStartedAt": iso(self.stage_started) if self.stage_started else None,
+            "stageDeadlineAt": (
+                iso(self.stage_started + timedelta(seconds=seconds)) if waiting else None
+            ),
+            "escalationExhausted": self.exhausted,
+            "ackedStage": self.acked_stage,
+            "serverNow": iso(now),
         }
 
 
 class RequestBook:
-    def __init__(self, clock: Callable[[], datetime], iso: Callable[[datetime], str]) -> None:
+    def __init__(
+        self,
+        clock: Callable[[], datetime],
+        iso: Callable[[datetime], str],
+        escalation_seconds: float = 20.0,
+    ) -> None:
         self._clock = clock
         self._iso = iso
+        self.escalation_seconds = escalation_seconds
         self._lock = threading.Lock()
         self._items: dict[str, Request] = {}
         self._counter = 0
@@ -76,20 +96,28 @@ class RequestBook:
     def _now(self) -> str:
         return self._iso(self._clock())
 
+    def _dict(self, req: Request) -> dict[str, Any]:
+        return req.to_dict(self._iso, self.escalation_seconds, self._clock())
+
     # 조회 --------------------------------------------------------------
     def get(self, request_id: str) -> dict[str, Any]:
         with self._lock:
-            return self._find(request_id).to_dict()
+            self._advance_all_locked()
+            return self._dict(self._find(request_id))
 
     def all(self, zone_id: str | None = None) -> list[dict[str, Any]]:
         with self._lock:
+            self._advance_all_locked()
             return [
-                r.to_dict() for r in self._items.values() if zone_id is None or r.zone_id == zone_id
+                self._dict(r)
+                for r in self._items.values()
+                if zone_id is None or r.zone_id == zone_id
             ]
 
     def summary(self, zone_id: str) -> dict[str, Any] | None:
         """구역의 가장 최근 미해제 요청 요약. 없으면 None."""
         with self._lock:
+            self._advance_all_locked()
             active = [
                 r for r in self._items.values() if r.zone_id == zone_id and r.status != "released"
             ]
@@ -104,7 +132,7 @@ class RequestBook:
     # 생성 --------------------------------------------------------------
     def create(self, zone_id: str, kind: str, actor: str) -> dict[str, Any]:
         with self._lock:
-            return self._create_locked(zone_id, kind, actor).to_dict()
+            return self._dict(self._create_locked(zone_id, kind, actor))
 
     def _create_locked(self, zone_id: str, kind: str, actor: str) -> Request:
         for r in self._items.values():
@@ -162,11 +190,12 @@ class RequestBook:
     ) -> dict[str, Any]:
         """recipients: dispatch 때만 쓰는 (단계, 담당자 id, 역할) 목록."""
         with self._lock:
+            self._advance_all_locked()
             req = self._find(request_id)
             self._transition_locked(req, action, expected_version, actor)
             if action == "dispatch":
                 self._add_recipients(req, recipients or [])
-            return req.to_dict()
+            return self._dict(req)
 
     def _transition_locked(
         self, req: Request, action: str, expected_version: int | None, actor: str
@@ -179,6 +208,52 @@ class RequestBook:
         if req.status != frm:
             raise self._conflict(req, f"{action} not allowed from {req.status}")
         self._apply(req, action, to, actor)
+
+    # 에스컬레이션 ------------------------------------------------------
+    def tick(self) -> int:
+        """시간이 지난 요청의 단계를 올린다. 읽기·쓰기 때도 같은 계산을 하므로 틱은 보조다."""
+        with self._lock:
+            return self._advance_all_locked()
+
+    def _advance_all_locked(self) -> int:
+        now = self._clock()
+        return sum(self._advance_locked(r, now) for r in self._items.values())
+
+    def _advance_locked(self, req: Request, now: datetime) -> int:
+        """단계 길이마다 1→2→3으로 올리고, 3단계도 넘기면 소진으로 기록한다. 전이 수를 돌려준다."""
+        if req.status != "dispatched" or req.exhausted or req.stage_started is None:
+            return 0
+        step = timedelta(seconds=self.escalation_seconds)
+        moved = 0
+        while now - req.stage_started >= step:
+            req.stage_started += (
+                step  # 실제 읽은 시각이 아니라 논리 시각으로 올려 결정적으로 만든다
+            )
+            moved += 1
+            if req.stage < MAX_STAGE:
+                req.stage += 1
+                for r in req.recipients:
+                    if r["stage"] == req.stage and r["state"] == "queued":
+                        r["state"], r["sentAt"] = "sent", self._iso(req.stage_started)
+                self._note(req, f"escalated to stage {req.stage}", req.stage_started)
+            else:
+                req.exhausted = True
+                self._note(req, "escalation exhausted", req.stage_started)
+                break
+        return moved
+
+    def _note(self, req: Request, note: str, at: datetime) -> None:
+        req.events.append(
+            {
+                "at": self._iso(at),
+                "requestId": req.request_id,
+                "from": req.status,
+                "to": req.status,
+                "actor": "system",
+                "stage": req.stage,
+                "note": note,
+            }
+        )
 
     # 수신자·인박스 -----------------------------------------------------
     def _add_recipients(self, req: Request, plan: list[tuple[int, str, str]]) -> None:
@@ -203,6 +278,7 @@ class RequestBook:
         now = self._now()
         out: list[dict[str, Any]] = []
         with self._lock:
+            self._advance_all_locked()
             for req in self._items.values():
                 mine = next(
                     (
@@ -234,24 +310,26 @@ class RequestBook:
     ) -> dict[str, Any]:
         """수신자만 확인할 수 있다. 이미 확인된 요청은 최초 확인자를 유지하고 200(멱등)."""
         with self._lock:
+            self._advance_all_locked()
             req = self._find(request_id)
             mine = self._recipient(req, responder_id)
             if req.status == "acked":
-                return req.to_dict()
+                return self._dict(req)
             self._transition_locked(req, "ack", expected_version, responder_id)
             mine["state"], mine["ackedAt"] = "acked", req.acked_at
-            return req.to_dict()
+            return self._dict(req)
 
     def release_by(
         self, request_id: str, responder_id: str, expected_version: int | None
     ) -> dict[str, Any]:
         """해제는 확인한 담당자만 한다."""
         with self._lock:
+            self._advance_all_locked()
             req = self._find(request_id)
             if req.acked_by is not None and req.acked_by != responder_id:
                 raise ApiError(403, "FORBIDDEN", "only the acknowledging responder can release")
             self._transition_locked(req, "release", expected_version, responder_id)
-            return req.to_dict()
+            return self._dict(req)
 
     @staticmethod
     def _recipient(req: Request, responder_id: str) -> dict[str, Any]:
@@ -264,8 +342,10 @@ class RequestBook:
         now = self._now()
         if action == "dispatch":
             req.dispatched_at, req.stage = now, 1
+            req.stage_started = self._clock()
         elif action == "ack":
             req.acked_at, req.acked_by = now, actor
+            req.acked_stage = req.stage
         else:
             req.released_at = now
         req.version += 1
