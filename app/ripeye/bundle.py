@@ -111,18 +111,43 @@ class LoadedBundle:
     media: dict[str, Path]
 
 
-def _load(path: Path) -> LoadedBundle:
-    bundle = Bundle.model_validate(json.loads(path.read_text(encoding="utf-8")))
+def _bare(name: str) -> bool:
+    return bool(name) and "/" not in name and "\\" not in name and ".." not in name
+
+
+def validate_file(path: Path) -> tuple[LoadedBundle | None, list[str]]:
+    """번들을 검사해 (LoadedBundle, []) 또는 (None, 위반 목록 전체)를 돌려준다."""
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except OSError as e:
+        return None, [f"read: {e}"]
+    except ValueError as e:
+        return None, [f"json: {e}"]
+
+    errors: list[str] = []
+    bundle: Bundle | None = None
+    try:
+        bundle = Bundle.model_validate(raw)
+    except ValidationError as e:
+        errors += [f"{'.'.join(str(p) for p in x['loc'])}: {x['msg']}" for x in e.errors()]
+
+    # 이미지 존재 검사는 스키마 오류와 별개로 원본 JSON에서 수행해 위반을 한 번에 모은다.
     assets_dir = (path.parent / "assets").resolve()
     media: dict[str, Path] = {}
-    for scene in bundle.scenes:
-        if scene.mediaPath is None:
-            continue
-        f = (assets_dir / scene.mediaPath).resolve()
+    scenes = raw.get("scenes") if isinstance(raw, dict) else None
+    for i, sc in enumerate(scenes if isinstance(scenes, list) else []):
+        name = sc.get("mediaPath") if isinstance(sc, dict) else None
+        if not isinstance(name, str) or not _bare(name):
+            continue  # 이름 형식 위반은 스키마 검사가 보고한다
+        f = (assets_dir / name).resolve()
         if f.parent != assets_dir or not f.is_file():
-            raise ValueError(f"mediaPath not found: {scene.mediaPath}")
-        media[scene.mediaPath] = f
-    return LoadedBundle({s.sceneId: s for s in bundle.scenes}, assets_dir, media)
+            errors.append(f"scenes.{i}.mediaPath: file not found in assets/: {name}")
+        else:
+            media[name] = f
+
+    if errors or bundle is None:
+        return None, errors
+    return LoadedBundle({s.sceneId: s for s in bundle.scenes}, assets_dir, media), []
 
 
 def load_bundle(configured: str | None) -> LoadedBundle | None:
@@ -132,10 +157,14 @@ def load_bundle(configured: str | None) -> LoadedBundle | None:
         candidates.append(Path(configured))
     candidates.append(FIXTURE_BUNDLE)
     for i, path in enumerate(candidates):
-        try:
-            loaded = _load(path)
-        except (OSError, ValueError, ValidationError) as e:
-            log.error("bundle load failed: %s: %s", path, e)
+        loaded, errors = validate_file(path)
+        if loaded is None:
+            log.error(
+                "bundle invalid: %s (%d violations)\n  - %s",
+                path,
+                len(errors),
+                "\n  - ".join(errors),
+            )
             continue
         if configured and i > 0:
             log.error("using fixture bundle instead of %s", configured)
