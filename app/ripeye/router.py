@@ -11,7 +11,7 @@ from app.config import get_settings
 from app.ripeye import admin_view
 from app.ripeye.errors import ApiError
 from app.ripeye.logthrottle import WindowThrottle
-from app.ripeye.state import ZONES, RipeyeState
+from app.ripeye.state import ZONES, RipeyeState, iso
 
 log = logging.getLogger("ripeye.api")
 # 무인증 요청이 몰려도 401 로그가 요청 수만큼 늘지 않게 한다(60초당 5건 + 요약).
@@ -64,6 +64,19 @@ class ClosureRequest(BaseModel):
     expectedVersion: StrictInt = Field(ge=0)
 
 
+class RequestCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    zoneId: StrictStr
+    kind: Literal["person_in_rip", "person_swept"]
+
+
+class VersionBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    expectedVersion: StrictInt = Field(ge=0)
+
+
 @router.head("/health", include_in_schema=False)
 @router.get("/health")
 def health(state: State) -> dict[str, str]:
@@ -102,6 +115,42 @@ def admin_zone(
 ) -> dict[str, Any]:
     response.headers["Cache-Control"] = "no-store"
     return admin_view.detail(state, zone)
+
+
+@router.post("/api/admin/requests", dependencies=[Admin], status_code=201)
+def create_request(body: RequestCreate, state: State, response: Response) -> dict[str, Any]:
+    get_zone(body.zoneId)
+    response.headers["Cache-Control"] = "no-store"
+    created = state.requests.create(body.zoneId, body.kind, "admin")
+    log.info("request %s created zone=%s kind=%s", created["requestId"], body.zoneId, body.kind)
+    return created
+
+
+@router.get("/api/admin/requests", dependencies=[Admin])
+def list_requests(state: State, response: Response, zoneId: str | None = None) -> dict[str, Any]:
+    response.headers["Cache-Control"] = "no-store"
+    return {"requests": state.requests.list(zoneId), "serverNow": iso(state.clock())}
+
+
+@router.get("/api/admin/requests/{request_id}", dependencies=[Admin])
+def get_request(request_id: str, state: State, response: Response) -> dict[str, Any]:
+    response.headers["Cache-Control"] = "no-store"
+    return state.requests.get(request_id)
+
+
+@router.post("/api/admin/requests/{request_id}/dispatch", dependencies=[Admin])
+def dispatch_request(
+    request_id: str, body: VersionBody, state: State, response: Response
+) -> dict[str, Any]:
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        result = state.requests.transition(request_id, "dispatch", body.expectedVersion, "admin")
+    except ApiError as e:
+        if e.status_code == 409:
+            log.warning("409 request=%s dispatch: %s", request_id, e.detail)
+        raise
+    log.info("request %s dispatched", request_id)
+    return result
 
 
 @router.get("/api/admin/media/{filename}", dependencies=[Admin])
