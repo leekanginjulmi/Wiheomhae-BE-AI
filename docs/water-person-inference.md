@@ -1,5 +1,23 @@
 # 입수객 추론 및 결과 전달
 
+## 이안류 ROI를 이용한 2단계 시연
+
+저장소의 가중치와 고정 카메라 마스크를 사용해 사전 저장된 프레임을 분석한다.
+`manifest.v1.json`의 이미지 경로는 매니페스트 폴더 안의 상대 경로여야 하며,
+카메라 ID는 `GLORY`, `PARA2`, `SEAC1` 중 하나이고 이미지 크기는 1920×1080이어야 한다.
+
+```bash
+uv pip install --python .venv/bin/python -r ai/water_person/requirements.txt
+uv run --no-sync python -m ai.water_person.pipeline --manifest work/manifest.v1.json \
+  --rip-out work/rip-results.v1.json --people-out work/people-results.v1.json
+uv run --no-sync python -m app.ripeye.build_bundle --manifest work/manifest.v1.json \
+  --rip work/rip-results.v1.json --people work/people-results.v1.json --out work/bundle
+```
+
+이안류 모델의 신뢰도는 0.25, 입수객 모델은 0.50이다. 이안류 박스를 160px 타일로 잘라 320px 입력으로 탐지하고, 원본 좌표로 복원한 사람 박스의 하단 중앙점이 해당 카메라의 바다 폴리곤 안이나 경계에 있을 때 유지한다. 폴리곤은 고정된 구도에 대한 임시 추정이며 카메라 이동이나 조위 변화에 검토가 필요하다. 미지원 카메라나 크기가 맞지 않는 장면은 `UNAVAILABLE`로 표시한다. 미검출은 사람이 없다는 증거가 아니다.
+
+아래 내용은 수역 사각형을 직접 지정하는 기존 단일 단계 도구의 사용법이다.
+
 저장소 루트에서 실행한다. CCTV 원본 JPEG 또는 PNG, 장면별 수역 사각형, `water_person` 클래스를 가진 로컬 `.pt` 가중치가 필요하다. 가중치 상태는 [모델 문서](water-person-model.md)에서 확인한다.
 
 ## 1. 원본 프레임 추론

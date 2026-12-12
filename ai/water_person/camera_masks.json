@@ -1,0 +1,9 @@
+{
+  "coordinate_system": "original_pixels_xy",
+  "status": "provisional_visual_estimate",
+  "cameras": {
+    "GLORY": {"image_size": [1920, 1080], "polygon": [[0, 0], [1920, 0], [1920, 795], [1600, 670], [1160, 505], [800, 405], [550, 265], [0, 45]]},
+    "PARA2": {"image_size": [1920, 1080], "polygon": [[0, 0], [1920, 0], [1920, 435], [1100, 750], [400, 970], [0, 1050]]},
+    "SEAC1": {"image_size": [1920, 1080], "polygon": [[0, 0], [1920, 0], [1920, 540], [1480, 655], [0, 985]]}
+  }
+}
