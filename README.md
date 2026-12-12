@@ -74,7 +74,7 @@ uv run python -m app.ripeye.load_poll --base-url http://127.0.0.1:8001 --token $
 ### 관리자 모니터링·호출 API (위험해(海) 기획)
 기존 6개 엔드포인트는 그대로이며 아래를 추가했다. 구역은 `A`, `B`와 `"1"`~`"15"`.
 - 관리자(Bearer `RIPEYE_ADMIN_TOKEN`): `GET /demo/api/admin/zones`(15구역 스냅샷), `GET /admin/zones/{id}`, `POST·GET /admin/requests`, `POST /admin/requests/{id}/dispatch`
-- 담당자(Bearer `RIPEYE_RESPONDER_TOKEN` + `X-Responder-Id`): `GET /responder/inbox`, `POST /responder/requests/{id}/ack`·`/release`, `POST /responder/zones/{id}/closure`
+- 담당자(Bearer JWT, `POST /responder/login`으로 발급): `GET /responder/inbox`, `POST /responder/requests/{id}/ack`·`/release`, `POST /responder/zones/{id}/closure`
 - 호출 후 `RIPEYE_ESCALATION_SECONDS`(기본 20)마다 구역 담당 → 인접 구역 조장 → 통제소로 넘어가며 각 단계를 요청 `events`에 기록한다
 - 명단은 `fixtures/roster.v1.json`(`RIPEYE_ROSTER_PATH`로 교체). 근거와 합의 필요 항목은 `docs/be-review-admin-pivot.md`
 - 담당자 근무 상태: `GET /demo/api/admin/responders`(전체 목록·구역별 근무 인원, 토큰 값 제외), `POST /admin/responders/{id}/duty`(`{"onDuty": true|false}`). 변경은 이후 호출부터 반영되고 이미 호출된 요청의 수신자는 바뀌지 않는다. 재시작하면 명단 파일 값으로 돌아간다
@@ -83,15 +83,21 @@ uv run python -m app.ripeye.load_poll --base-url http://127.0.0.1:8001 --token $
 ```bash
 # 서버를 초기 상태로 띄운 뒤 (에스컬레이션을 짧게 보려면 RIPEYE_ESCALATION_SECONDS=2)
 uv run python -m app.ripeye.verify_http --flow admin --token $RIPEYE_ADMIN_TOKEN \
-  --responder-token $RIPEYE_RESPONDER_TOKEN --escalation-seconds 20 --out admin-record.md
+  --responder-pin <담당자 PIN> --escalation-seconds 20 --out admin-record.md
 uv run python -m app.ripeye.load_poll --target snapshot --token $RIPEYE_ADMIN_TOKEN --clients 20 --seconds 10
 ```
 - `--flow admin`: 스냅샷 → 요청 생성·호출 → 담당자 인박스 → 단계 2 도달(시각 기록) → 확인·해제 → 담당자 통제 게시·해제, 15단계 PASS/FAIL
 - `--target snapshot`: 관리자 스냅샷을 N대가 1초 간격으로 폴링하며 게시 반영 시간을 잰다. 기본 대상은 기존 공개 구역 조회
-- Docker Compose: `RIPEYE_ADMIN_TOKEN`, `RIPEYE_RESPONDER_TOKEN`, `RIPEYE_ESCALATION_SECONDS`(기본 20)는 `.env` 없이 셸 환경변수만으로도 컨테이너에 전달된다. 파일 경로 설정(`RIPEYE_BUNDLE_PATH`, `RIPEYE_ROSTER_PATH`)은 파일 마운트가 필요해 `.env`와 볼륨으로 지정한다
+- Docker Compose: `RIPEYE_ADMIN_TOKEN`, `RIPEYE_JWT_SECRET`, `RIPEYE_DEFAULT_PIN_HASH`, `RIPEYE_ESCALATION_SECONDS`(기본 20)는 `.env` 없이 셸 환경변수만으로도 컨테이너에 전달된다. 파일 경로 설정(`RIPEYE_BUNDLE_PATH`, `RIPEYE_ROSTER_PATH`)은 파일 마운트가 필요해 `.env`와 볼륨으로 지정한다
 - 구역별 재생: 번들의 선택 필드 `playbacks`(`zoneId`, `intervalSeconds` 기본 3, `sceneIds`)가 있으면 `GET /demo/api/admin/playback`, `POST /admin/playback`(`{zoneId, action: start|stop, loop}`)로 구역마다 3초 간격으로 장면이 바뀐다. 재생 중인 구역은 스냅샷·상세가 현재 프레임을 쓰고, 프레임이 바뀔 때마다 자동 요청 규칙을 적용한다
 - 자동 요청은 박스 안 입수자의 `dwellSeconds`가 3초 이상일 때만 만든다. 값이 없으면(체류 미확인) 만들지 않는다
 
 
 - 지도 좌표: `RIPEYE_CALIBRATION_PATH`에 구역별 영상 기준점 4곳·지도 기준점 4곳 보정 파일(예시 `fixtures/calibration.example.json`)을 주면 `GET /demo/api/admin/zones/{id}`에 `mapView`(사람 발 위치, 이안류 네 모서리)가 붙고 `GET /admin/calibration`으로 보정된 구역을 본다. 파일이 없으면 변환 없이 기존 응답 그대로다. 방식·한계·합의할 질문은 `docs/map-coordinate-proposal.md`
 - 요청 종료 구분: 응답의 `releaseKind`가 `field_completed`(담당자 해제)인지 `admin_override`(관리자 강제 종료)인지, `releasedBy`·`releaseReason`·`releasedAt`으로 누가·왜·언제 종료했는지 알 수 있다. 강제 종료 `POST /admin/requests/{id}/release`는 `reason`이 필수다. FE 질문에 대한 회신은 `docs/fe-review-reply.md`
+
+### 담당자 로그인(JWT)
+- `POST /demo/api/responder/login` `{"responderId","pin"}` → `{"accessToken","expiresAt","responder"}`. 이후 담당자 API는 `Authorization: Bearer <JWT>`만 받는다. 담당자는 토큰의 `sub`로 확정되며, 공용 토큰과 `X-Responder-Id` 헤더 방식은 없다
+- 환경 변수: `RIPEYE_JWT_SECRET`(32자 이상. 없으면 로그인 503, 담당자 API 401), `RIPEYE_JWT_TTL_SECONDS`(기본 43200), `RIPEYE_DEFAULT_PIN_HASH`(명단에 `pinHash`가 없는 담당자에게 적용)
+- PIN은 평문으로 저장하지 않는다. PBKDF2-SHA256(12만 회, 솔트 포함) 해시를 `uv run python -m app.ripeye.hash_pin`으로 만들어 명단의 `pinHash` 또는 `RIPEYE_DEFAULT_PIN_HASH`에 넣는다. 해시가 없는 담당자는 로그인할 수 없다. `.env`에 넣을 때는 값에 `$`가 있으므로 작은따옴표로 감싼다(`RIPEYE_DEFAULT_PIN_HASH='pbkdf2_sha256$...'`). 감싸지 않으면 docker compose가 `$`를 변수로 치환해 해시가 깨진다
+- 실패는 원인을 구분하지 않고 401, 같은 담당자가 5회 연속 실패하면 60초간 429(`Retry-After`)

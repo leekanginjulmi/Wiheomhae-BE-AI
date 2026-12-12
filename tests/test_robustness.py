@@ -84,7 +84,6 @@ def test_force_release_checks_version():
 
 def test_admin_release_endpoint(monkeypatch):
     monkeypatch.setenv("RIPEYE_ADMIN_TOKEN", "adm")
-    monkeypatch.setenv("RIPEYE_RESPONDER_TOKEN", "r")
     get_settings.cache_clear()
     with TestClient(app) as c:
         body = {"zoneId": "5", "kind": "person_in_rip"}

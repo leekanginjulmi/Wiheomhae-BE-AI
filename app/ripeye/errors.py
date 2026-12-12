@@ -9,8 +9,16 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 class ApiError(Exception):
     """명세 §1.3 오류 본문 {"error", "detail"}. 409는 currentVersion/currentStatus를 덧붙인다."""
 
-    def __init__(self, status_code: int, error: str, detail: str, **extra: Any) -> None:
+    def __init__(
+        self,
+        status_code: int,
+        error: str,
+        detail: str,
+        headers: dict[str, str] | None = None,
+        **extra: Any,
+    ) -> None:
         self.status_code = status_code
+        self.headers = headers or {}
         self.error = error
         self.detail = detail
         self.extra = extra
@@ -26,7 +34,7 @@ def register_error_handlers(app: FastAPI) -> None:
         return JSONResponse(
             status_code=exc.status_code,
             content=_body(exc.error, exc.detail, **exc.extra),
-            headers={"Cache-Control": "no-store"},
+            headers={**exc.headers, "Cache-Control": "no-store"},
         )
 
     @app.exception_handler(RequestValidationError)

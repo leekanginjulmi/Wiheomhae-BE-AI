@@ -7,21 +7,17 @@ from fastapi.testclient import TestClient
 
 from app.config import get_settings
 from app.main import app
+from app.ripeye import auth
 from app.ripeye.roster import FIXTURE_ROSTER, load_roster, validate_roster
+from tests.auth_helpers import PIN, rh
 
 ADMIN = {"Authorization": "Bearer admin-tok"}
-SHARED = "resp-tok"
-
-
-def rh(responder_id, token=SHARED):
-    return {"Authorization": f"Bearer {token}", "X-Responder-Id": responder_id}
 
 
 @pytest.fixture
 def make_client(monkeypatch, tmp_path):
     def build(roster=None):
         monkeypatch.setenv("RIPEYE_ADMIN_TOKEN", "admin-tok")
-        monkeypatch.setenv("RIPEYE_RESPONDER_TOKEN", SHARED)
         if roster is not None:
             path = tmp_path / "roster.json"
             path.write_text(json.dumps(roster, ensure_ascii=False), encoding="utf-8")
@@ -107,20 +103,18 @@ def test_auth_rules(client):
     create_and_dispatch(client, "5")
     path = "/demo/api/responder/inbox"
     assert client.get(path).status_code == 401
-    assert (
-        client.get(path, headers={"Authorization": f"Bearer {SHARED}"}).status_code == 404 or True
-    )
-    assert client.get(path, headers=rh("Z05-L", "wrong")).status_code == 401
-    assert client.get(path, headers=rh("Z05-L", "admin-tok")).status_code == 401  # 관리자 토큰 불가
-    assert client.get(path, headers=rh("NOBODY")).status_code == 404
-    assert client.get(path, headers=rh("NOBODY", "bad")).status_code == 401
+    assert client.get(path, headers=rh("Z05-L")).status_code == 200
+    assert client.get(path, headers=rh("NOBODY")).status_code == 401  # 명단에 없는 sub
+    assert client.get(path, headers=ADMIN).status_code == 401  # 관리자 토큰 불가
+    assert client.get(path, headers={"Authorization": "Bearer resp-tok"}).status_code == 401
+    # 예전 방식(공용 토큰 + X-Responder-Id)은 더 이상 통과하지 못한다
+    old = {"Authorization": "Bearer resp-tok", "X-Responder-Id": "Z05-L"}
+    assert client.get(path, headers=old).status_code == 401
+    # 헤더로 다른 사람을 지정해도 토큰의 담당자로 처리된다
+    forged = {**rh("Z05-L"), "X-Responder-Id": "Z09-L"}
+    assert client.get(path, headers=forged).json()["responderId"] == "Z05-L"
     # 반대 방향: 담당자 토큰으로 관리자 API 불가
-    assert (
-        client.get(
-            "/demo/api/admin/zones", headers={"Authorization": f"Bearer {SHARED}"}
-        ).status_code
-        == 401
-    )
+    assert client.get("/demo/api/admin/zones", headers=rh("Z05-L")).status_code == 401
 
 
 def test_ack_only_by_recipient_and_release_only_by_acker(client):
@@ -170,16 +164,17 @@ def test_responder_closure_follows_same_rules(client):
     )
 
 
-def test_per_responder_token(make_client):
+def test_per_responder_pin_hash_overrides_default(make_client):
     roster = json.loads(FIXTURE_ROSTER.read_text(encoding="utf-8"))
+    mine = auth.hash_pin("987654", iterations=1000)
     for r in roster["responders"]:
         if r["id"] == "Z05-L":
-            r["token"] = "personal"
+            r["pinHash"] = mine
     with make_client(roster) as c:
-        path = "/demo/api/responder/inbox"
-        assert c.get(path, headers=rh("Z05-L", "personal")).status_code == 200
-        assert c.get(path, headers=rh("Z05-L", SHARED)).status_code == 401
-        assert c.get(path, headers=rh("Z05-M1", SHARED)).status_code == 200
+        url = "/demo/api/responder/login"
+        assert c.post(url, json={"responderId": "Z05-L", "pin": PIN}).status_code == 401
+        assert c.post(url, json={"responderId": "Z05-L", "pin": "987654"}).status_code == 200
+        assert c.post(url, json={"responderId": "Z05-M1", "pin": PIN}).status_code == 200
 
 
 def test_invalid_roster_falls_back_and_logs_all_violations(make_client, caplog):

@@ -6,7 +6,7 @@ uv run python -m app.ripeye.verify_http --base-url http://127.0.0.1:8001 --token
 
 --flow admin: 15구역 스냅샷, 확인 요청, 담당자 인박스, 에스컬레이션까지 확인한다.
 uv run python -m app.ripeye.verify_http --flow admin --token $RIPEYE_ADMIN_TOKEN \
-    --responder-token $RIPEYE_RESPONDER_TOKEN [--escalation-seconds 20]
+    --responder-pin <담당자 PIN> [--escalation-seconds 20]
 """
 
 import argparse
@@ -157,14 +157,27 @@ class Verifier:
         return None
 
     # 관리자 흐름 -------------------------------------------------------
-    def run_admin(self, responder_token: str, escalation_seconds: float = 20.0) -> bool:
+    def run_admin(self, responder_pin: str, escalation_seconds: float = 20.0) -> bool:
         base = "/demo/api/admin"
         resp = "/demo/api/responder"
         zone = "5"
         hold: dict[str, str] = {}
 
+        tokens: dict[str, str] = {}
+
         def rh(rid: str) -> dict[str, str]:
-            return {"Authorization": f"Bearer {responder_token}", "X-Responder-Id": rid}
+            """담당자 로그인으로 JWT를 받아 쓴다(담당자별 1회). 실패하면 빈 토큰으로 호출해 FAIL."""
+            if rid not in tokens:
+                try:
+                    res = self.http.post(
+                        f"{resp}/login", json={"responderId": rid, "pin": responder_pin}
+                    )
+                    tokens[rid] = (
+                        res.json().get("accessToken", "") if res.status_code == 200 else ""
+                    )
+                except (httpx.HTTPError, ValueError):
+                    tokens[rid] = ""
+            return {"Authorization": f"Bearer {tokens[rid]}"}
 
         def post(path: str, body: dict | None = None, headers: dict | None = None):
             return lambda: self.http.post(path, json=body, headers=headers or self.auth)
@@ -348,14 +361,14 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--token", required=True)
     ap.add_argument("--out", type=Path, help="결과 표를 마크다운 파일로 저장")
     ap.add_argument("--flow", choices=["zones", "admin"], default="zones")
-    ap.add_argument("--responder-token", help="--flow admin에 필요한 담당자 토큰")
+    ap.add_argument("--responder-pin", help="--flow admin에서 담당자 로그인에 쓰는 PIN")
     ap.add_argument("--escalation-seconds", type=float, default=20.0)
     args = ap.parse_args(sys.argv[1:] if argv is None else argv)
-    if args.flow == "admin" and not args.responder_token:
-        ap.error("--flow admin requires --responder-token")
+    if args.flow == "admin" and not args.responder_pin:
+        ap.error("--flow admin requires --responder-pin")
     v = Verifier(args.base_url, args.token)
     if args.flow == "admin":
-        ok = v.run_admin(args.responder_token, args.escalation_seconds)
+        ok = v.run_admin(args.responder_pin, args.escalation_seconds)
     else:
         ok = v.run()
     table = v.table()

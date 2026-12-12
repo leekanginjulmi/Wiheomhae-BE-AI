@@ -6,16 +6,17 @@ from fastapi.testclient import TestClient
 
 from app.config import get_settings
 from app.main import app
+from app.ripeye import auth
 from app.ripeye.roster import FIXTURE_ROSTER
+from tests.auth_helpers import rh
 
 ADMIN = {"Authorization": "Bearer admin-tok"}
-RESP = {"Authorization": "Bearer resp-tok", "X-Responder-Id": "Z05-L"}
+RESP = rh("Z05-L")
 
 
 @pytest.fixture
 def client(monkeypatch):
     monkeypatch.setenv("RIPEYE_ADMIN_TOKEN", "admin-tok")
-    monkeypatch.setenv("RIPEYE_RESPONDER_TOKEN", "resp-tok")
     monkeypatch.delenv("RIPEYE_ROSTER_PATH", raising=False)
     get_settings.cache_clear()
     with TestClient(app) as c:
@@ -106,21 +107,21 @@ def test_zone_with_nobody_on_duty_still_dispatches_and_escalates():
     assert state.requests.inbox("CC-1")[0]["recipientState"] == "received"
 
 
-def test_token_hidden_when_roster_has_tokens(monkeypatch, tmp_path):
+def test_pin_hash_hidden_when_roster_has_pin_hashes(monkeypatch, tmp_path):
     data = json.loads(FIXTURE_ROSTER.read_text(encoding="utf-8"))
-    data["responders"][0]["token"] = "secret-personal"
+    secret = auth.hash_pin("654321", iterations=1000)
+    data["responders"][0]["pinHash"] = secret
     path = tmp_path / "r.json"
     path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
     monkeypatch.setenv("RIPEYE_ADMIN_TOKEN", "admin-tok")
-    monkeypatch.setenv("RIPEYE_RESPONDER_TOKEN", "resp-tok")
     monkeypatch.setenv("RIPEYE_ROSTER_PATH", str(path))
     get_settings.cache_clear()
     with TestClient(app) as c:
         listed = c.get("/demo/api/admin/responders", headers=ADMIN)
         changed = duty(c, data["responders"][0]["id"], False)
     get_settings.cache_clear()
-    assert "secret-personal" not in listed.text and "secret-personal" not in changed.text
-    assert '"token"' not in listed.text and '"token"' not in changed.text
+    assert secret not in listed.text and secret not in changed.text
+    assert "pinHash" not in listed.text and "pinHash" not in changed.text
 
 
 def test_auth_and_validation(client):

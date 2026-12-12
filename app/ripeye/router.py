@@ -16,7 +16,7 @@ from pydantic import (
 )
 
 from app.config import get_settings
-from app.ripeye import admin_view
+from app.ripeye import admin_view, auth
 from app.ripeye.errors import ApiError
 from app.ripeye.logthrottle import WindowThrottle
 from app.ripeye.state import ZONES, RipeyeState, iso
@@ -49,26 +49,21 @@ def require_admin(authorization: Annotated[str | None, Header()] = None) -> None
 def require_responder(
     request: Request,
     authorization: Annotated[str | None, Header()] = None,
-    x_responder_id: Annotated[str | None, Header()] = None,
 ) -> str:
-    """담당자 인증: Bearer 토큰 + X-Responder-Id. 관리자 토큰으로는 통과하지 못한다."""
+    """담당자 인증: 로그인으로 받은 Bearer JWT만 허용한다. 담당자는 토큰의 sub로 확정된다.
+
+    관리자 토큰, 공용 토큰, X-Responder-Id 헤더로는 통과하지 못한다.
+    """
     state: RipeyeState = request.app.state.ripeye
-    shared = get_settings().ripeye_responder_token
+    secret = get_settings().ripeye_jwt_secret
     scheme, _, supplied = (authorization or "").partition(" ")
-    responder = state.roster.responders.get(x_responder_id or "") if state.roster else None
-    expected = (responder.token if responder and responder.token else None) or shared
-    ok = bool(
-        expected
-        and supplied
-        and scheme.lower() == "bearer"
-        and secrets.compare_digest(supplied.encode(), expected.encode())
-    )
-    if not ok:
+    sub = None
+    if secret and scheme.lower() == "bearer" and auth.looks_like_jwt(supplied):
+        sub = auth.verify_token(secret, supplied)
+    if sub is None or state.roster is None or sub not in state.roster.responders:
         auth_log.warning(log, "401 responder auth failed", "401 responder auth failed")
         raise ApiError(401, "UNAUTHORIZED", "missing or invalid responder token")
-    if responder is None:
-        raise ApiError(404, "RESPONDER_NOT_FOUND", "unknown X-Responder-Id")
-    return responder.id
+    return sub
 
 
 Responder = Annotated[str, Depends(require_responder)]
@@ -251,7 +246,7 @@ def set_duty(responder_id: str, body: DutyBody, state: State, response: Response
         raise ApiError(404, "RESPONDER_NOT_FOUND", f"unknown responder: {responder_id}") from None
     if changed:
         log.info("duty %s: %s -> %s", responder_id, not body.onDuty, body.onDuty)
-    return responder.model_dump(exclude={"token"})
+    return responder.model_dump(exclude={"pinHash"})
 
 
 class AdminReleaseBody(BaseModel):
@@ -317,6 +312,48 @@ def closure(
 
 
 # 담당자 단말 ------------------------------------------------------------
+class LoginBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    responderId: StrictStr = Field(min_length=1, max_length=64)
+    pin: StrictStr = Field(min_length=1, max_length=64)
+
+
+@router.post("/api/responder/login")
+def responder_login(body: LoginBody, request: Request, response: Response) -> dict[str, Any]:
+    """담당자 ID와 PIN으로 JWT를 발급한다. 실패 원인(ID/PIN)은 구분하지 않는다."""
+    response.headers["Cache-Control"] = "no-store"
+    settings = get_settings()
+    state: RipeyeState = request.app.state.ripeye
+    if not settings.ripeye_jwt_secret:
+        raise ApiError(503, "LOGIN_UNAVAILABLE", "responder login is not configured")
+    guard: auth.LoginGuard = request.app.state.login_guard
+    wait = guard.locked_for(body.responderId)
+    if wait > 0:
+        raise ApiError(
+            429,
+            "TOO_MANY_ATTEMPTS",
+            "too many failed attempts, try again later",
+            headers={"Retry-After": str(int(wait) + 1)},
+        )
+    responder = state.roster.responders.get(body.responderId) if state.roster else None
+    stored = (responder.pinHash or settings.ripeye_default_pin_hash) if responder else None
+    if responder is None or not auth.verify_pin(stored, body.pin):
+        if responder is not None:
+            guard.failed(responder.id)
+        auth_log.warning(log, "401 responder login failed", "401 responder login failed")
+        raise ApiError(401, "UNAUTHORIZED", "invalid responder id or pin")
+    guard.succeeded(responder.id)
+    token, expires = auth.issue_token(
+        settings.ripeye_jwt_secret, settings.ripeye_jwt_ttl_seconds, responder
+    )
+    return {
+        "accessToken": token,
+        "expiresAt": iso(expires),
+        "responder": responder.model_dump(exclude={"pinHash", "onDuty"}),
+    }
+
+
 @router.get("/api/responder/inbox")
 def responder_inbox(responder: Responder, state: State, response: Response) -> dict[str, Any]:
     response.headers["Cache-Control"] = "no-store"

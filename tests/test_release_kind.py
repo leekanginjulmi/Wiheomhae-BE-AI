@@ -3,18 +3,17 @@ from fastapi.testclient import TestClient
 
 from app.config import get_settings
 from app.main import app
+from tests.auth_helpers import rh
 
 ADMIN = {"Authorization": "Bearer adm"}
 
 
-def resp(rid):
-    return {"Authorization": "Bearer r", "X-Responder-Id": rid}
+resp = rh
 
 
 @pytest.fixture
 def client(monkeypatch):
     monkeypatch.setenv("RIPEYE_ADMIN_TOKEN", "adm")
-    monkeypatch.setenv("RIPEYE_RESPONDER_TOKEN", "r")
     get_settings.cache_clear()
     with TestClient(app) as c:
         yield c

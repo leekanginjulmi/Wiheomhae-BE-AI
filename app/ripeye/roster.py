@@ -31,7 +31,9 @@ class Responder(BaseModel):
     zoneId: ZoneId | None = None
     name: str = Field(min_length=1)
     onDuty: bool
-    token: str | None = Field(default=None, min_length=1)
+    pinHash: str | None = Field(
+        default=None, pattern=r"^pbkdf2_sha256\$\d{1,7}\$[0-9a-f]{16,128}\$[0-9a-f]{64}$"
+    )
 
 
 class RosterFile(BaseModel):
@@ -74,7 +76,7 @@ class Roster:
     def overview(self) -> dict:
         """토큰을 뺀 전체 목록과 구역별 근무 인원."""
         with self._lock:
-            people = [r.model_dump(exclude={"token"}) for r in self.responders.values()]
+            people = [r.model_dump(exclude={"pinHash"}) for r in self.responders.values()]
         by_zone = {z: {"onDuty": 0, "total": 0} for z in NUMBERED_ZONES}
         center = {"onDuty": 0, "total": 0}
         for r in people:
