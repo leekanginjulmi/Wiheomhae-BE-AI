@@ -131,6 +131,29 @@ def select_scene(body: SceneSelect, state: State) -> dict[str, Any]:
     return {"scene": state.select_scene(body.sceneId).model_dump()}
 
 
+class PlaybackBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    zoneId: StrictStr
+    action: Literal["start", "stop"]
+    loop: StrictBool = True
+
+
+@router.get("/api/admin/playback", dependencies=[Admin])
+def get_playback(state: State, response: Response) -> dict[str, Any]:
+    response.headers["Cache-Control"] = "no-store"
+    return {"playbacks": state.playback_status()}
+
+
+@router.post("/api/admin/playback", dependencies=[Admin])
+def control_playback(body: PlaybackBody, state: State, response: Response) -> dict[str, Any]:
+    """start는 처음 프레임부터 다시 시작한다. loop=false면 마지막 프레임에서 멈춘다."""
+    response.headers["Cache-Control"] = "no-store"
+    result = state.control_playback(body.zoneId, body.action, body.loop)
+    log.info("playback zone=%s action=%s", body.zoneId, body.action)
+    return result
+
+
 @router.get("/api/admin/zones", dependencies=[Admin])
 def admin_zones(state: State, response: Response) -> dict[str, Any]:
     response.headers["Cache-Control"] = "no-store"

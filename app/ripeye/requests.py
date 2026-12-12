@@ -161,14 +161,15 @@ class RequestBook:
             del self._items[victim]
 
     def auto_from_scene(self, scene: Scene) -> str | None:
-        """확인 우선 판정 + 박스 안 입수자가 3초 이상(없으면 충족으로 간주) 머물면 요청 생성."""
+        """확인 우선 판정 + 박스 안 입수자가 3초 이상 머물면 요청 생성(체류시간이 없으면 미충족)."""
         if scene.assessment != "REVIEW_FIRST":
             return None
         boxes = [r.bbox for r in scene.rip.detections]
         qualifies = any(
             p.inWater is True
             and any(contains(b, center(p.bbox)) for b in boxes)
-            and (p.dwellSeconds is None or p.dwellSeconds >= DWELL_MIN_SECONDS)
+            and p.dwellSeconds is not None
+            and p.dwellSeconds >= DWELL_MIN_SECONDS
             for p in scene.people.detections
         )
         if not qualifies:

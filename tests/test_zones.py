@@ -95,6 +95,7 @@ def test_bundle_accepts_numbered_zone_and_rejects_16(tmp_path):
         path = d / "bundle.v1.json"
         data = json.loads(path.read_text(encoding="utf-8"))
         data["scenes"][0]["zoneId"] = zone
+        data["playbacks"] = []  # 이 테스트는 구역 번호 검증만 본다
         path.write_text(json.dumps(data), encoding="utf-8")
         return path
 

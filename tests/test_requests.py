@@ -154,7 +154,9 @@ def test_auto_create_on_review_first_scene(client):
 def test_auto_create_dwell_rules(client):
     select(client, "S22")  # dwell 2초
     assert client.get("/demo/api/admin/requests", headers=AUTH).json()["requests"] == []
-    select(client, "S23")  # dwell 미상
+    select(client, "S23")  # dwell 미상: 체류 미확인이므로 만들지 않는다
+    assert client.get("/demo/api/admin/requests", headers=AUTH).json()["requests"] == []
+    select(client, "S21")  # dwell 5초
     assert len(client.get("/demo/api/admin/requests", headers=AUTH).json()["requests"]) == 1
     select(client, "S24")  # REVIEW_FIRST 아님
     assert len(client.get("/demo/api/admin/requests", headers=AUTH).json()["requests"]) == 1

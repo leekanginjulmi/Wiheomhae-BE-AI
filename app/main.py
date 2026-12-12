@@ -26,6 +26,7 @@ async def _escalation_ticker(state: RipeyeState) -> None:
         await asyncio.sleep(1)
         try:
             state.requests.tick()
+            state.sync_playback()
         except Exception:  # 틱 실패가 서버를 멈추게 하지 않는다
             log.exception("escalation tick failed")
 

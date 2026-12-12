@@ -81,3 +81,5 @@ uv run python -m app.ripeye.load_poll --target snapshot --token $RIPEYE_ADMIN_TO
 - `--flow admin`: 스냅샷 → 요청 생성·호출 → 담당자 인박스 → 단계 2 도달(시각 기록) → 확인·해제 → 담당자 통제 게시·해제, 15단계 PASS/FAIL
 - `--target snapshot`: 관리자 스냅샷을 N대가 1초 간격으로 폴링하며 게시 반영 시간을 잰다. 기본 대상은 기존 공개 구역 조회
 - Docker Compose: `RIPEYE_ADMIN_TOKEN`, `RIPEYE_RESPONDER_TOKEN`, `RIPEYE_ESCALATION_SECONDS`(기본 20)는 `.env` 없이 셸 환경변수만으로도 컨테이너에 전달된다. 파일 경로 설정(`RIPEYE_BUNDLE_PATH`, `RIPEYE_ROSTER_PATH`)은 파일 마운트가 필요해 `.env`와 볼륨으로 지정한다
+- 구역별 재생: 번들의 선택 필드 `playbacks`(`zoneId`, `intervalSeconds` 기본 3, `sceneIds`)가 있으면 `GET /demo/api/admin/playback`, `POST /admin/playback`(`{zoneId, action: start|stop, loop}`)로 구역마다 3초 간격으로 장면이 바뀐다. 재생 중인 구역은 스냅샷·상세가 현재 프레임을 쓰고, 프레임이 바뀔 때마다 자동 요청 규칙을 적용한다
+- 자동 요청은 박스 안 입수자의 `dwellSeconds`가 3초 이상일 때만 만든다. 값이 없으면(체류 미확인) 만들지 않는다

@@ -72,7 +72,8 @@
               0.51
             ],
             "score": null,
-            "inWater": true
+            "inWater": true,
+            "dwellSeconds": 4.2
           }
         ]
       }
@@ -120,6 +121,24 @@
         "source": "UNAVAILABLE",
         "detections": []
       }
+    }
+  ],
+  "playbacks": [
+    {
+      "zoneId": "A",
+      "intervalSeconds": 3,
+      "sceneIds": [
+        "S01",
+        "S02"
+      ]
+    },
+    {
+      "zoneId": "B",
+      "intervalSeconds": 3,
+      "sceneIds": [
+        "S03",
+        "S04"
+      ]
     }
   ]
 }

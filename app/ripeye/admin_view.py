@@ -27,9 +27,9 @@ def _analysis(scene: Scene) -> dict[str, Any]:
 
 
 def zone_entry(state: RipeyeState, zone_id: str, scene: Scene | None) -> dict[str, Any]:
-    """선택된 장면이 이 구역의 것일 때만 판정·분석을 채운다."""
+    """구역에 보여 줄 장면(재생 중이면 현재 프레임)이 있을 때만 판정·분석을 채운다."""
     public = state.public(zone_id)
-    mine = scene if scene is not None and scene.zoneId == zone_id else None
+    mine = scene
     return {
         "zoneId": zone_id,
         "closure": public["closure"],
@@ -41,21 +41,22 @@ def zone_entry(state: RipeyeState, zone_id: str, scene: Scene | None) -> dict[st
 
 
 def snapshot(state: RipeyeState) -> dict[str, Any]:
-    scene = state.current_scene()
     scenes = state.bundle.scenes.values() if state.bundle else []
+    shown = {z: state.zone_scene(z) for z in NUMBERED_ZONES}
+    stamps = [s.capturedAt for s in shown.values() if s is not None and s.capturedAt]
+    current = state.current_scene()
     return {
         "serverNow": iso(state.clock()),
         "instanceId": state.instance_id,
-        "dataAt": scene.capturedAt if scene else None,
+        "dataAt": max(stamps) if stamps else (current.capturedAt if current else None),
         "inputMode": input_mode_label(scenes),
-        "zones": [zone_entry(state, z, scene) for z in NUMBERED_ZONES],
+        "zones": [zone_entry(state, z, shown[z]) for z in NUMBERED_ZONES],
     }
 
 
 def detail(state: RipeyeState, zone_id: str) -> dict[str, Any]:
-    scene = state.current_scene()
-    entry = zone_entry(state, zone_id, scene)
-    mine = scene if scene is not None and scene.zoneId == zone_id else None
+    mine = state.zone_scene(zone_id)
+    entry = zone_entry(state, zone_id, mine)
     entry["scene"] = mine.model_dump() if mine else None
     entry["serverNow"] = iso(state.clock())
     entry["instanceId"] = state.instance_id
