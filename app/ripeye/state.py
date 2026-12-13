@@ -131,6 +131,23 @@ class RipeyeState:
                 return None
             return self.bundle.scenes[self._scene_id]
 
+    def scene_list(self) -> list[dict[str, Any]]:
+        """번들 장면의 요약 목록(번들 순서). 박스 같은 탐지 내용은 싣지 않는다."""
+        with self._lock:
+            if self.bundle is None:
+                return []
+            return [
+                {
+                    "sceneId": sc.sceneId,
+                    "zoneId": sc.zoneId,
+                    "capturedAt": sc.capturedAt,
+                    "mediaPath": sc.mediaPath,
+                    "inputMode": sc.inputMode,
+                    "assessment": sc.assessment,
+                }
+                for sc in self.bundle.scenes.values()
+            ]
+
     # 구역별 재생 ---------------------------------------------------------
     def _frame_locked(self, zone_id: str, play: _Play) -> int:
         pb = self.bundle.playbacks[zone_id]  # type: ignore[union-attr]
