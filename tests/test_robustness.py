@@ -2,6 +2,7 @@
 
 import gc
 import threading
+import time
 import tracemalloc
 from datetime import UTC, datetime, timedelta
 
@@ -183,9 +184,17 @@ def test_startup_shutdown_leaves_no_threads_or_tasks(monkeypatch):
     # 첫 기동에서 생기는 상주 스레드(요청 처리 풀)는 누수가 아니므로 워밍업 뒤에 기준을 잡는다.
     with TestClient(app) as c:
         assert c.get("/demo/health").status_code == 200
-    baseline = threading.active_count()
+    # 개수가 아니라 "기준 이후 새로 생긴 스레드"를 본다. 앞선 테스트가 남긴 스레드가
+    # 이 테스트 도중 정리되거나 늦게 끝나도 결과가 흔들리지 않게 하려는 것이다.
+    before = {t.ident for t in threading.enumerate()}
     for _ in range(10):
         with TestClient(app) as c:
             assert c.get("/demo/health").status_code == 200
     get_settings.cache_clear()
-    assert threading.active_count() <= baseline
+    deadline = time.monotonic() + 3.0  # 종료 직후 정리 중인 스레드를 잠시 기다린다
+    while True:
+        new = [t for t in threading.enumerate() if t.ident not in before and t.is_alive()]
+        if not new or time.monotonic() > deadline:
+            break
+        time.sleep(0.05)
+    assert not new, f"threads left after shutdown: {[(t.name, t.daemon) for t in new]}"
