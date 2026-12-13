@@ -133,6 +133,11 @@ def public_zone(
     return state.public(zone)
 
 
+@router.get("/api/admin/scenes", dependencies=[Admin])
+def list_scenes(state: State) -> dict[str, Any]:
+    return {"scenes": state.scene_list()}
+
+
 @router.get("/api/admin/scene", dependencies=[Admin])
 def get_scene(state: State) -> dict[str, Any]:
     scene = state.current_scene()
